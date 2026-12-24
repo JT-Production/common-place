@@ -24,7 +24,7 @@ export function PublicNavbar() {
       <div className="mx-auto flex h-16 max-w-[1280px] items-center gap-6 px-4 sm:px-6 lg:px-8">
         <Logo />
         <nav
-          className="hidden items-center gap-1 rounded-full bg-card p-1 ring-1 ring-border md:flex"
+          className="hidden items-center gap-1 rounded-full bg-card p-1 ring-1 ring-border lg:flex"
           aria-label="Main"
         >
           {publicNav.map((n) => {
@@ -68,7 +68,7 @@ export function PublicNavbar() {
           <Button
             variant="ghost"
             size="icon"
-            className="md:hidden"
+            className="lg:hidden"
             aria-label={open ? "Close menu" : "Open menu"}
             aria-expanded={open}
             onClick={() => setOpen(!open)}
@@ -78,7 +78,7 @@ export function PublicNavbar() {
         </div>
       </div>
       {open && (
-        <div className="border-t bg-background px-4 pt-2 pb-5 md:hidden">
+        <div className="border-t bg-background px-4 pt-2 pb-5 lg:hidden">
           <nav className="flex flex-col" aria-label="Mobile">
             {publicNav.map((n) => (
               <Link

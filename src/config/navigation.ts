@@ -4,6 +4,7 @@ export const publicNav = [
   { label: "Discover", href: "/discover" },
   { label: "Raises", href: "/raises" },
   { label: "Opportunities", href: "/opportunities" },
+  { label: "Leaderboard", href: "/leaderboard" },
   { label: "How it works", href: "/how-it-works" },
 ];
 

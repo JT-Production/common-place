@@ -298,7 +298,11 @@ function Segmented({
   options: { value: string; label: string }[];
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-full border bg-card p-1">
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className="no-scrollbar inline-flex max-w-full overflow-x-auto rounded-full border bg-card p-1"
+    >
       {options.map((o) => (
         <button
           key={o.value}
@@ -307,7 +311,7 @@ function Segmented({
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            "h-8 cursor-pointer rounded-full px-3 text-[13px] font-medium whitespace-nowrap transition-colors",
+            "h-8 shrink-0 cursor-pointer rounded-full px-3 text-[13px] font-medium whitespace-nowrap transition-colors",
             value === o.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
           )}
         >

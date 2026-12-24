@@ -70,7 +70,7 @@ export function OpportunityCard({
   return (
     <article
       className={cn(
-        "group relative flex flex-col rounded-3xl border bg-card p-5 transition-colors hover:border-foreground/20",
+        "group relative flex min-w-0 flex-col rounded-3xl border bg-card p-5 transition-colors hover:border-foreground/20",
         item.status !== "open" && "opacity-80",
         className,
       )}
