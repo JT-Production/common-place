@@ -2,10 +2,8 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { ArrowRight } from "lucide-react";
 import { FeedView } from "@/features/social/feed-view";
-import { FollowButton } from "@/features/creators/follow-button";
-import { CreatorInline } from "@/components/shared/creator-avatar";
+import { PeopleToFollow } from "@/features/social/people-to-follow";
 import { CompactRaiseCard } from "@/components/shared/raise-card";
-import { creators } from "@/mocks/creators";
 import { openOpportunities, opportunityTypeLabels } from "@/mocks/opportunities";
 import { getInstitution } from "@/mocks/institutions";
 import { raisesService } from "@/services/raises.service";
@@ -15,7 +13,6 @@ import { formatDate } from "@/lib/formatters";
 export const metadata: Metadata = { title: "Home" };
 
 export default function FeedPage() {
-  const suggestions = creators.filter((c) => ["c2", "c5", "c8", "c9"].includes(c.id));
   const closing = [...openOpportunities].sort((a, b) => +new Date(a.closesAt) - +new Date(b.closesAt)).slice(0, 3);
   const nearlyThere = publicRaises
     .filter((r) => r.status === "active")
@@ -30,23 +27,7 @@ export default function FeedPage() {
         <FeedView />
       </div>
       <aside className="hidden space-y-5 xl:block" aria-label="Suggestions">
-        <section className="rounded-3xl border bg-card p-5">
-          <h2 className="font-sans text-sm font-semibold tracking-normal">People to follow</h2>
-          <ul className="mt-3 space-y-3">
-            {suggestions.map((c) => (
-              <li key={c.id} className="flex items-center justify-between gap-2">
-                <CreatorInline creator={c} subtitle={c.headline} />
-                <FollowButton creatorId={c.id} name={c.name} className="h-8 shrink-0 px-3 text-xs" />
-              </li>
-            ))}
-          </ul>
-          <Link
-            href="/discover?tab=people"
-            className="mt-4 inline-flex items-center gap-1 text-xs font-medium hover:underline"
-          >
-            Discover more people <ArrowRight className="size-3.5" />
-          </Link>
-        </section>
+        <PeopleToFollow />
         <section className="rounded-3xl border bg-card p-5">
           <h2 className="font-sans text-sm font-semibold tracking-normal">Opportunities closing soon</h2>
           <ul className="mt-3 space-y-1">

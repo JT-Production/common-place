@@ -14,20 +14,40 @@ export function validateAvatar(file: File): string | null {
   return null;
 }
 
-/** Centre-crops to a square and shrinks to 512px WebP (falls back to the original if the browser can't). */
-export async function prepareAvatar(file: File): Promise<Blob> {
+/**
+ * Shrinks an image in the browser before upload: `square` centre-crops (avatars); otherwise the longest side
+ * is capped at `max`. Outputs WebP (JPEG fallback). GIFs pass through untouched so animations survive.
+ */
+export async function prepareImage(file: File, { max, square }: { max: number; square: boolean }): Promise<Blob> {
+  if (file.type === "image/gif") return file;
   try {
     const bitmap = await createImageBitmap(file);
     const side = Math.min(bitmap.width, bitmap.height);
-    const out = Math.min(SIZE, side);
+    let sx = 0,
+      sy = 0,
+      sw = bitmap.width,
+      sh = bitmap.height,
+      w: number,
+      h: number;
+    if (square) {
+      sx = (bitmap.width - side) / 2;
+      sy = (bitmap.height - side) / 2;
+      sw = sh = side;
+      w = h = Math.min(max, side);
+    } else {
+      const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+      w = Math.round(bitmap.width * scale);
+      h = Math.round(bitmap.height * scale);
+    }
     const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = out;
+    canvas.width = w;
+    canvas.height = h;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("no canvas");
-    ctx.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, out, out);
+    ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, w, h);
     bitmap.close();
-    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/webp", 0.86));
-    if (blob && blob.type === "image/webp") return blob;
+    const webp = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/webp", 0.86));
+    if (webp && webp.type === "image/webp") return webp;
     const jpeg = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.88));
     if (jpeg) return jpeg;
   } catch {
@@ -35,6 +55,9 @@ export async function prepareAvatar(file: File): Promise<Blob> {
   }
   return file;
 }
+
+/** Centre-crops to a square and shrinks to 512px WebP (falls back to the original if the browser can't). */
+export const prepareAvatar = (file: File) => prepareImage(file, { max: SIZE, square: true });
 
 /** Demo accounts: keep a small data URL in the browser instead of uploading. */
 export function blobToDataUrl(blob: Blob): Promise<string> {

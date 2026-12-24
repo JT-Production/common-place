@@ -1,4 +1,5 @@
 "use client";
+import { isUuid } from "@/config/backend";
 import { Bookmark } from "lucide-react";
 import { toast } from "sonner";
 import { useOpportunities } from "@/stores/opportunity-store";
@@ -23,7 +24,7 @@ export function SaveOpportunityButton({ opportunityId, className }: { opportunit
         e.stopPropagation();
         guard("Sign in to save opportunities", () => {
           const on = toggle(opportunityId);
-          if (on) track("save", opportunityId, opportunityId.startsWith("ext") || opportunityId.startsWith("cand"));
+          if (on) track("save", opportunityId, /^(ext|cand)/.test(opportunityId) || isUuid(opportunityId));
           toast(on ? "Opportunity saved" : "Removed from saved");
         });
       }}

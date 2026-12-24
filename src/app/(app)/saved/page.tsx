@@ -18,7 +18,9 @@ import { useSocial } from "@/stores/social-store";
 import { useSaved } from "@/stores/saved-store";
 import { useOpportunities } from "@/stores/opportunity-store";
 import { posts } from "@/mocks/posts";
-import { creators } from "@/mocks/creators";
+import { usePostsByIds } from "@/features/social/use-posts";
+import { usePeopleByIds } from "@/features/social/use-people";
+import { BACKEND, isUuid } from "@/config/backend";
 import { institutions } from "@/mocks/institutions";
 
 const TABS = ["posts", "raises", "opportunities", "following"] as const;
@@ -44,16 +46,24 @@ function Saved() {
   const followingPeople = useSaved((s) => s.following);
   const savedOpps = useOpportunities((s) => s.saved);
   const resolve = useResolveFeedItem();
+  const livePosts = usePostsByIds(BACKEND ? bookmarked.filter(isUuid) : []);
+  const people = usePeopleByIds(followingPeople);
   if (!hydrated) return null;
 
-  const postList = [...localPosts, ...posts].filter((p) => bookmarked.includes(p.id));
+  const postList = BACKEND ? livePosts : [...localPosts, ...posts].filter((p) => bookmarked.includes(p.id));
   const opps = savedOpps.map(resolve).filter((o) => !!o);
-  const people = creators.filter((c) => followingPeople.includes(c.id));
   const orgs = institutions.filter((o) => followingOrgs.includes(o.id));
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Saved" description="Bookmarks and follows. Stored in this browser for the demo." />
+      <PageHeader
+        title="Saved"
+        description={
+          BACKEND
+            ? "Your bookmarks, saved opportunities and follows."
+            : "Bookmarks and follows. Stored in this browser for the demo."
+        }
+      />
       <Tabs value={tab} onValueChange={(v) => router.replace(`${pathname}?tab=${v}`, { scroll: false })}>
         <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
           <TabsList>

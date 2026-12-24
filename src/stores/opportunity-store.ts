@@ -7,6 +7,7 @@
  */
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { persistToggle } from "@/lib/backend/sync";
 import type { Application, ApplicationStatus, Opportunity } from "@/types";
 
 type Decision = { status: ApplicationStatus; note?: string; date: string };
@@ -40,7 +41,10 @@ export const useOpportunities = create<OpportunityState>()(
       opportunityStatus: {},
       toggleSave: (id) => {
         const on = !get().saved.includes(id);
-        set({ saved: on ? [...get().saved, id] : get().saved.filter((x) => x !== id) });
+        const flipSave = (want: boolean) =>
+          set({ saved: want ? [...new Set([...get().saved, id])] : get().saved.filter((x) => x !== id) });
+        flipSave(on);
+        persistToggle("saveOpportunity", id, on, () => flipSave(!on));
         return on;
       },
       apply: (a) => set((s) => ({ localApplications: [a, ...s.localApplications] })),

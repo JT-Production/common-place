@@ -25,16 +25,19 @@ import {
 } from "@/mocks/opportunities";
 import { getInstitution, orgKindLabels } from "@/mocks/institutions";
 import { formatDate, formatMoney, formatNumber } from "@/lib/formatters";
+import { BACKEND } from "@/config/backend";
 
 export function generateStaticParams() {
-  return [...publicOpportunities, ...externalListings].map((o) => ({ slug: o.slug }));
+  // External listings come from the database in production, so only the demo pre-renders them.
+  return [...publicOpportunities, ...(BACKEND ? [] : externalListings)].map((o) => ({ slug: o.slug }));
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const ext = getExternalBySlug(slug);
+  const ext = BACKEND ? undefined : getExternalBySlug(slug);
   // External listings point to their original page; don't compete with it in search results.
-  if (ext) return { title: ext.title, description: ext.summary, robots: { index: false, follow: false } };
+  if (ext || slug.startsWith("ext-"))
+    return { title: ext?.title ?? "Opportunity", description: ext?.summary, robots: { index: false, follow: false } };
   const o = getOpportunityBySlug(slug);
   return o ? { title: o.title, description: o.summary } : { title: "Opportunity not found" };
 }

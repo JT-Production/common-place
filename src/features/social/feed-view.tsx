@@ -6,7 +6,9 @@ import { PostCard } from "./post-card";
 import { Composer } from "./composer";
 import { EmptyState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
-import { posts } from "@/mocks/posts";
+import { useAllPosts } from "./use-posts";
+import { BACKEND } from "@/config/backend";
+import { Skeleton } from "@/components/ui/skeleton";
 import { categories } from "@/mocks/categories";
 import { useSocial } from "@/stores/social-store";
 import { useSaved } from "@/stores/saved-store";
@@ -18,21 +20,21 @@ import { cn } from "@/lib/utils";
 
 /** Simple, explainable ranking for "For You": engagement decayed by age. Not a real recommender. */
 const score = (p: Post) => {
-  const hours = Math.max(1, (+TODAY - +new Date(p.date)) / 3.6e6);
+  const now = BACKEND ? Date.now() : +TODAY;
+  const hours = Math.max(1, (now - +new Date(p.date)) / 3.6e6);
   return (p.likes + p.comments * 3 + p.reposts * 2) / Math.pow(hours + 2, 1.2);
 };
 
 export function FeedView() {
   const hydrated = useHydrated();
   const user = useSession((s) => s.user);
-  const localPosts = useSocial((s) => s.localPosts);
+  const { posts: all, ready, error } = useAllPosts();
   const followingOrgs = useSocial((s) => s.followingOrgs);
   const reposted = useSocial((s) => s.reposted);
   const followingPeople = useSaved((s) => s.following);
   const [tab, setTab] = useState<"following" | "for-you">("for-you");
   const [category, setCategory] = useState<string | null>(null);
 
-  const all = useMemo(() => [...(hydrated ? localPosts : []), ...posts], [hydrated, localPosts]);
   const signedIn = hydrated && !!user;
   const selfKey = [user?.creatorId, user?.id, user?.orgId].filter(Boolean).join(",");
 
@@ -79,7 +81,9 @@ export function FeedView() {
           ))}
         </div>
         <p className="hidden text-xs text-muted-foreground sm:block">
-          {tab === "for-you" ? "Ranked by recent engagement (demo)" : "Newest first from people you follow"}
+          {tab === "for-you"
+            ? `Ranked by recent engagement${BACKEND ? "" : " (demo)"}`
+            : "Newest first from people you follow"}
         </p>
       </div>
 
@@ -96,7 +100,17 @@ export function FeedView() {
 
       <Composer />
 
-      {tab === "following" && !signedIn ? (
+      {error ? (
+        <p role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm">
+          Couldn&apos;t load posts: {error.message}
+        </p>
+      ) : !ready ? (
+        <div className="space-y-4" aria-busy="true" aria-label="Loading posts">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-48 w-full rounded-3xl" />
+          ))}
+        </div>
+      ) : tab === "following" && !signedIn ? (
         <EmptyState
           title="Follow people to build your feed"
           description="Sign in to see posts from people and organisations you follow."
@@ -108,11 +122,15 @@ export function FeedView() {
         />
       ) : list.length === 0 ? (
         <EmptyState
-          title={category ? "Nothing in this topic yet" : "Your Following feed is quiet"}
+          title={
+            category ? "Nothing in this topic yet" : tab === "for-you" ? "No posts yet" : "Your Following feed is quiet"
+          }
           description={
             category
               ? "Try another topic or switch to For You."
-              : "Follow creators and organisations to see their posts here."
+              : tab === "for-you"
+                ? "Be the first to share something — your post will appear here."
+                : "Follow creators and organisations to see their posts here."
           }
           action={
             <Button asChild variant="outline">
@@ -127,7 +145,9 @@ export function FeedView() {
           {list.map((p) => (
             <PostCard key={p.id} post={p} />
           ))}
-          <p className="py-6 text-center text-xs text-muted-foreground">You&apos;re all caught up · demo content</p>
+          <p className="py-6 text-center text-xs text-muted-foreground">
+            You&apos;re all caught up{BACKEND ? "" : " · demo content"}
+          </p>
         </div>
       )}
     </div>

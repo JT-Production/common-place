@@ -23,6 +23,12 @@ import { useSocial } from "@/stores/social-store";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { formatDate, formatMoney, formatNumber } from "@/lib/formatters";
 import type { Creator } from "@/types";
+import { useQuery } from "@tanstack/react-query";
+import { BACKEND, isUuid } from "@/config/backend";
+import { getSupabase } from "@/lib/supabase/client";
+import { fetchProfilesByIds } from "@/lib/backend/social";
+import { useAuthorPosts } from "@/features/social/use-posts";
+import { useSaved } from "@/stores/saved-store";
 import { Icon } from "@/components/shared/icon";
 
 /** Behance-style public profile (PD §2): identity, portfolio, posts, Raises and recognition. */
@@ -32,10 +38,20 @@ export function ProfileView({ creator, isOwner = false }: { creator: Creator; is
   const [tab, setTab] = useState("posts");
   const privacy = creator.privacy ?? {};
 
+  // Real accounts: posts and follower counts come from Supabase.
+  const live = BACKEND && isUuid(creator.id);
+  const livePosts = useAuthorPosts(creator.id, live);
+  const counts = useLiveCounts(creator.id, live);
+  const followingNow = useSaved((s) => s.following.includes(creator.id)) && hydrated;
+
   const own = hydrated ? localPosts.filter((p) => p.author.type === "person" && p.author.id === creator.id) : [];
-  const seeded = postsByPerson(creator.id);
+  const seeded = live ? [] : postsByPerson(creator.id);
   const pinned = seeded.find((p) => p.id === creator.pinnedPostId);
-  const postList = [...(pinned ? [pinned] : []), ...own, ...seeded.filter((p) => p.id !== creator.pinnedPostId)];
+  const postList = live
+    ? livePosts.posts
+    : [...(pinned ? [pinned] : []), ...own, ...seeded.filter((p) => p.id !== creator.pinnedPostId)];
+  const followers = live && counts ? counts.followersExcludingMe + (followingNow ? 1 : 0) : creator.followers;
+  const followingCount = live && counts ? counts.following : (creator.following ?? 0);
 
   const theirRaises = raises.filter(
     (r) => r.creatorId === creator.id && r.status !== "draft" && r.status !== "rejected",
@@ -99,8 +115,8 @@ export function ProfileView({ creator, isOwner = false }: { creator: Creator; is
             </p>
             <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm">
               {[
-                ["Followers", creator.followers],
-                ["Following", creator.following ?? 0],
+                ["Followers", followers],
+                ["Following", followingCount],
                 ["Posts", postList.length],
                 ["Raises", visibleRaises.length],
               ].map(([k, v]) => (
@@ -379,6 +395,7 @@ export function ProfileView({ creator, isOwner = false }: { creator: Creator; is
             <div className="px-2">
               <ReportDialog
                 kind="user"
+                target={{ type: "profile", id: creator.id }}
                 targetLabel={creator.name}
                 trigger={
                   <button className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
@@ -392,4 +409,20 @@ export function ProfileView({ creator, isOwner = false }: { creator: Creator; is
       </div>
     </div>
   );
+}
+
+/** Live follower/following counts. Followers exclude the viewer (added back from the follow button's state). */
+function useLiveCounts(id: string, enabled: boolean) {
+  const q = useQuery({
+    queryKey: ["profile", "counts", id],
+    queryFn: async () => {
+      const [p] = await fetchProfilesByIds(getSupabase()!, [id]);
+      const meFollowing = useSaved.getState().following.includes(id);
+      return p
+        ? { followersExcludingMe: Math.max(0, p.followers - (meFollowing ? 1 : 0)), following: p.following ?? 0 }
+        : null;
+    },
+    enabled,
+  });
+  return q.data ?? null;
 }

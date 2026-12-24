@@ -10,8 +10,8 @@ import { OrgCard } from "@/features/opportunities/org-card";
 import { RaiseCard } from "@/components/shared/raise-card";
 import { NoResults } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
-import { creators } from "@/mocks/creators";
-import { posts } from "@/mocks/posts";
+import { usePeople } from "@/features/social/use-people";
+import { useAllPosts } from "@/features/social/use-posts";
 import { publicOpportunities, opportunityTypeLabels } from "@/mocks/opportunities";
 import { institutions, orgKindLabels } from "@/mocks/institutions";
 import { publicRaises } from "@/mocks/raises";
@@ -29,8 +29,6 @@ const tabs = [
 type Tab = (typeof tabs)[number][0];
 
 const country = (loc: string) => loc.split(",").pop()!.trim();
-const allSkills = Array.from(new Set(creators.flatMap((c) => c.skills ?? []))).sort();
-const allCountries = Array.from(new Set(creators.map((c) => country(c.location)))).sort();
 const has = (needle: string, ...fields: (string | undefined)[]) =>
   fields.some((f) => f?.toLowerCase().includes(needle));
 
@@ -44,6 +42,13 @@ export function DiscoverView() {
   const category = params.get("category") ?? "";
   const skill = params.get("skill") ?? "";
   const place = params.get("country") ?? "";
+  const { people: creators } = usePeople();
+  const { posts } = useAllPosts();
+  const allSkills = useMemo(() => Array.from(new Set(creators.flatMap((c) => c.skills ?? []))).sort(), [creators]);
+  const allCountries = useMemo(
+    () => Array.from(new Set(creators.map((c) => country(c.location)).filter(Boolean))).sort(),
+    [creators],
+  );
 
   const set = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params.toString());
@@ -79,7 +84,7 @@ export function DiscoverView() {
         (!q || has(q, o.name, o.tagline, o.industry, o.location, orgKindLabels[o.kind])),
     );
     return { people, posts: postList, raises: raiseList, opportunities: opps, organisations: orgs };
-  }, [q, category, skill, place]);
+  }, [q, category, skill, place, creators, posts]);
 
   const filtersActive = !!(q || category || skill || place);
 

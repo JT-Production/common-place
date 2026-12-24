@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ImagePlus, Link2, Rocket, X } from "lucide-react";
 import { toast } from "sonner";
@@ -19,12 +19,17 @@ import { TODAY } from "@/lib/formatters";
 import { withNext } from "@/lib/redirect";
 import type { Post } from "@/types";
 import { cn } from "@/lib/utils";
+import { BACKEND } from "@/config/backend";
+import { useCreatePost } from "./use-posts";
+
+const MAX_IMAGES = 4;
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 
 const MAX = 600;
 /** Demo uploads: picks from a small library because real storage isn't connected. */
 const demoImages = ["1513364776144-60967b0f800f", "1522202176988-66273c2fd55f", "1511512578047-dfb367046420"];
 
-/** Post composer (PD §3): text, image, link and an optional linked Raise. Saved locally (simulated). */
+/** Post composer (PD §3): text, images, link and an optional linked Raise. Real accounts post to Supabase. */
 export function Composer({ className, onPosted }: { className?: string; onPosted?: () => void }) {
   const hydrated = useHydrated();
   const user = useSession((s) => s.user);
@@ -35,6 +40,33 @@ export function Composer({ className, onPosted }: { className?: string; onPosted
   const [showLink, setShowLink] = useState(false);
   const [raiseId, setRaiseId] = useState("");
   const [category, setCategory] = useState("");
+  const [files, setFiles] = useState<{ file: File; url: string }[]>([]);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const create = useCreatePost();
+  const live = BACKEND && user?.authSource === "supabase";
+  // Free preview object URLs when images are removed or the composer unmounts.
+  const filesRef = useRef(files);
+  useEffect(() => {
+    filesRef.current = files;
+  }, [files]);
+  useEffect(() => () => filesRef.current.forEach((f) => URL.revokeObjectURL(f.url)), []);
+
+  const addFiles = (list: FileList | null) => {
+    const picked = Array.from(list ?? []);
+    const bad = picked.find((f) => !IMAGE_TYPES.includes(f.type));
+    if (bad) toast.error("Use a JPG, PNG, WebP or GIF image");
+    const ok = picked.filter(
+      (f) => IMAGE_TYPES.includes(f.type) && (f.type !== "image/gif" || f.size <= 5 * 1024 * 1024),
+    );
+    if (picked.some((f) => f.type === "image/gif" && f.size > 5 * 1024 * 1024)) toast.error("GIFs must be under 5MB");
+    const room = MAX_IMAGES - files.length;
+    if (ok.length > room) toast(`Up to ${MAX_IMAGES} images per post`);
+    setFiles((cur) => [...cur, ...ok.slice(0, room).map((file) => ({ file, url: URL.createObjectURL(file) }))]);
+  };
+  const removeFile = (url: string) => {
+    URL.revokeObjectURL(url);
+    setFiles((cur) => cur.filter((f) => f.url !== url));
+  };
 
   if (!hydrated) return <div className={cn("h-32 rounded-3xl border bg-card", className)} />;
   if (!user)
@@ -57,9 +89,19 @@ export function Composer({ className, onPosted }: { className?: string; onPosted
   const myRaises = raises.filter((r) => r.creatorId === user.creatorId && r.status === "active");
   const cat = category || (org ? "" : me.categories[0]) || categories[0]!.slug;
 
-  const submit = () => {
+  const reset = () => {
+    setBody("");
+    setImage(null);
+    files.forEach((f) => URL.revokeObjectURL(f.url));
+    setFiles([]);
+    setLink("");
+    setShowLink(false);
+    setRaiseId("");
+  };
+
+  const submit = async () => {
     const text = body.trim();
-    if (!text) return;
+    if (!text || create.isPending) return;
     let url: URL | null = null;
     if (link.trim()) {
       try {
@@ -69,27 +111,47 @@ export function Composer({ className, onPosted }: { className?: string; onPosted
         return;
       }
     }
+    const tags = Array.from(text.matchAll(/#([\p{L}\p{N}_]+)/gu)).map((m) => m[1]!.toLowerCase());
+    const linkPreview = url
+      ? { url: url.toString(), title: url.hostname + url.pathname, domain: url.hostname }
+      : undefined;
+    if (live) {
+      try {
+        await create.mutateAsync({
+          input: {
+            kind: files.length ? "image" : url ? "link" : "text",
+            body: text,
+            link: linkPreview,
+            category_slug: cat,
+            tags: [...new Set(tags)].slice(0, 10),
+          },
+          files: files.map((f) => f.file),
+        });
+        reset();
+        toast.success("Posted");
+        onPosted?.();
+      } catch (e) {
+        toast.error("Couldn't post", { description: e instanceof Error ? e.message : String(e) });
+      }
+      return;
+    }
     const post: Post = {
       id: `local-${Date.now().toString(36)}`,
       author: org ? { type: "org", id: org.id } : { type: "person", id: user.creatorId ?? user.id },
       kind: raiseId ? "raise" : image ? "image" : url ? "link" : "text",
       body: text,
       media: image ? [unsplash(image)] : undefined,
-      link: url ? { url: url.toString(), title: url.hostname + url.pathname, domain: url.hostname } : undefined,
+      link: linkPreview,
       raiseId: raiseId || undefined,
       categorySlug: cat,
-      tags: Array.from(text.matchAll(/#([\p{L}\p{N}_]+)/gu)).map((m) => m[1]!.toLowerCase()),
+      tags,
       date: TODAY.toISOString(),
       likes: 0,
       comments: 0,
       reposts: 0,
     };
     addPost(post);
-    setBody("");
-    setImage(null);
-    setLink("");
-    setShowLink(false);
-    setRaiseId("");
+    reset();
     toast.success("Posted", { description: "Saved in this browser only (simulated)." });
     onPosted?.();
   };
@@ -123,6 +185,24 @@ export function Composer({ className, onPosted }: { className?: string; onPosted
               </button>
             </div>
           )}
+          {files.length > 0 && (
+            <ul className={cn("mt-2 grid gap-2", files.length > 1 ? "grid-cols-2" : "grid-cols-1")}>
+              {files.map((f, i) => (
+                <li key={f.url} className="relative aspect-[16/10] overflow-hidden rounded-2xl bg-secondary">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={f.url} alt={`Selected image ${i + 1}`} className="size-full object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => removeFile(f.url)}
+                    aria-label={`Remove image ${i + 1}`}
+                    className="absolute top-2 right-2 inline-flex size-8 cursor-pointer items-center justify-center rounded-full bg-black/60 text-white"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           {showLink && (
             <input
               value={link}
@@ -143,15 +223,41 @@ export function Composer({ className, onPosted }: { className?: string; onPosted
         </div>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2 border-t pt-3">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Add an image (demo library)"
-          onClick={() => setImage(demoImages[(demoImages.indexOf(image ?? "") + 1) % demoImages.length]!)}
-        >
-          <ImagePlus />
-        </Button>
+        {live ? (
+          <>
+            <input
+              ref={fileInput}
+              type="file"
+              accept={IMAGE_TYPES.join(",")}
+              multiple
+              hidden
+              onChange={(e) => {
+                addFiles(e.target.files);
+                e.target.value = "";
+              }}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Add images"
+              disabled={files.length >= MAX_IMAGES}
+              onClick={() => fileInput.current?.click()}
+            >
+              <ImagePlus />
+            </Button>
+          </>
+        ) : (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Add an image (demo library)"
+            onClick={() => setImage(demoImages[(demoImages.indexOf(image ?? "") + 1) % demoImages.length]!)}
+          >
+            <ImagePlus />
+          </Button>
+        )}
         <Button
           type="button"
           variant="ghost"
@@ -192,8 +298,8 @@ export function Composer({ className, onPosted }: { className?: string; onPosted
         <span className="ml-auto text-xs text-muted-foreground tabular">
           {body.length}/{MAX}
         </span>
-        <Button size="sm" pill disabled={!body.trim()} onClick={submit}>
-          Post
+        <Button size="sm" pill disabled={!body.trim() || create.isPending} onClick={() => void submit()}>
+          {create.isPending ? (files.length ? "Uploading…" : "Posting…") : "Post"}
         </Button>
       </div>
     </div>

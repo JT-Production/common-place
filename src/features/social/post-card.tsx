@@ -30,6 +30,8 @@ import { ReportDialog } from "@/features/raises/components/raise-actions";
 import { AuthorAvatar } from "./author-avatar";
 import { useRequireAuth } from "./use-require-auth";
 import { resolveAuthor } from "@/lib/people";
+import { useDeletePost } from "./use-posts";
+import { BACKEND } from "@/config/backend";
 import { raisesService } from "@/services/raises.service";
 import { getOpportunity, opportunityTypeLabels } from "@/mocks/opportunities";
 import { getInstitution } from "@/mocks/institutions";
@@ -60,7 +62,11 @@ export function PostCard({
   const liked = hydrated && social.liked.includes(post.id);
   const reposted = hydrated && social.reposted.includes(post.id);
   const saved = hydrated && social.bookmarkedPosts.includes(post.id);
-  const isLocal = hydrated && social.localPosts.some((p) => p.id === post.id);
+  const deletePost = useDeletePost();
+  // Demo: posts written in this browser. BACKEND: the signed-in account's own posts (RLS enforces it too).
+  const isLocal = BACKEND
+    ? hydrated && self?.authSource === "supabase" && post.author.id === self.id
+    : hydrated && social.localPosts.some((p) => p.id === post.id);
   const raise = post.raiseId ? raisesService.getByIdSync(post.raiseId) : null;
   const opp = post.opportunityId ? getOpportunity(post.opportunityId) : undefined;
   const oppOrg = opp ? getInstitution(opp.orgId) : undefined;
@@ -118,8 +124,8 @@ export function PostCard({
             {isLocal ? (
               <DropdownMenuItem
                 onSelect={() => {
-                  social.removePost(post.id);
-                  toast("Post deleted");
+                  void deletePost(post);
+                  if (!BACKEND) toast("Post deleted");
                 }}
               >
                 <Trash2 /> Delete post
@@ -134,6 +140,7 @@ export function PostCard({
       </header>
       <ReportDialog
         kind="post"
+        target={{ type: "post", id: post.id }}
         targetLabel={`${author.name}'s post`}
         trigger={null}
         open={reportOpen}

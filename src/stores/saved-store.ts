@@ -1,6 +1,7 @@
 "use client";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { persistToggle } from "@/lib/backend/sync";
 
 type SavedState = {
   ids: string[];
@@ -9,7 +10,7 @@ type SavedState = {
   toggleFollow: (creatorId: string) => boolean;
 };
 
-/** Saved Raises + followed creators. Persisted locally for the demo; move to a `saved_raises` table later. */
+/** Saved Raises (local until Phase 3) + followed people (synced to `follows` when BACKEND is on). */
 export const useSaved = create<SavedState>()(
   persist(
     (set, get) => ({
@@ -22,7 +23,10 @@ export const useSaved = create<SavedState>()(
       },
       toggleFollow: (cid) => {
         const on = !get().following.includes(cid);
-        set({ following: on ? [...get().following, cid] : get().following.filter((x) => x !== cid) });
+        const flipFollow = (want: boolean) =>
+          set({ following: want ? [...new Set([...get().following, cid])] : get().following.filter((x) => x !== cid) });
+        flipFollow(on);
+        persistToggle("followPerson", cid, on, () => flipFollow(!on));
         return on;
       },
     }),

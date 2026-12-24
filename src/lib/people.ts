@@ -59,6 +59,17 @@ export function resolveAuthor(author: Post["author"], self?: User | null): Autho
       headline: o.tagline,
     };
   }
+  if (author.profile)
+    return {
+      type: "person",
+      id: author.id,
+      name: author.profile.name,
+      handle: author.profile.handle,
+      avatar: author.profile.avatar,
+      href: author.profile.handle ? `/u/${author.profile.handle}` : "#",
+      verified: author.profile.verified,
+      headline: author.profile.headline,
+    };
   const c = getCreator(author.id) ?? (self && author.id === self.id ? profileForUser(self) : undefined);
   if (!c) return null;
   return {

@@ -117,7 +117,7 @@ export function fromExternal(
   l: ExternalListing,
   check?: { availability: ListingAvailability; checkedAt: string },
 ): FeedItem {
-  const src = getSource(l.sourceId);
+  const src = l.source ?? getSource(l.sourceId);
   const availability = check?.availability ?? l.availability;
   const lastCheckedAt = check?.checkedAt ?? l.lastCheckedAt;
   const passed = l.closesAt ? differenceInCalendarDays(new Date(l.closesAt), TODAY) < 0 : false;

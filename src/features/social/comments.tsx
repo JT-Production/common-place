@@ -2,12 +2,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Heart } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { AuthorAvatar } from "./author-avatar";
 import { useRequireAuth } from "./use-require-auth";
-import { commentsFor } from "@/mocks/posts";
+import { useComments } from "./use-posts";
+import { Trash2 } from "lucide-react";
+import { BACKEND } from "@/config/backend";
 import { useSocial } from "@/stores/social-store";
 import { useSession } from "@/stores/session-store";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -19,35 +20,37 @@ import { cn } from "@/lib/utils";
 export function Comments({ postId }: { postId: string }) {
   const hydrated = useHydrated();
   const user = useSession((s) => s.user);
-  const local = useSocial((s) => s.localComments);
   const likedComments = useSocial((s) => s.likedComments);
   const toggleLike = useSocial((s) => s.toggleCommentLike);
-  const addComment = useSocial((s) => s.addComment);
+  const { list, add, remove } = useComments(postId);
   const guard = useRequireAuth();
   const [body, setBody] = useState("");
-  const list = [...commentsFor(postId), ...(hydrated ? local.filter((c) => c.postId === postId) : [])];
+  const [sending, setSending] = useState(false);
+  // Real accounts can't comment on demo posts (and demo personas can't comment on real ones).
+  const canWrite = !BACKEND || user?.authSource === "supabase";
 
   return (
     <section id="comments" aria-labelledby="comments-h" className="rounded-3xl border bg-card p-4 sm:p-5">
       <h2 id="comments-h" className="font-sans text-base font-semibold tracking-normal">
         Comments <span className="text-muted-foreground tabular">{list.length}</span>
       </h2>
-      {hydrated && user ? (
+      {hydrated && user && canWrite ? (
         <form
           className="mt-4 flex gap-2"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
-            if (!body.trim()) return;
-            addComment({
+            if (!body.trim() || sending) return;
+            setSending(true);
+            const ok = await add({
               id: `lc-${Date.now().toString(36)}`,
               postId,
-              authorId: user.creatorId ?? user.id,
+              authorId: BACKEND ? user.id : (user.creatorId ?? user.id),
               body: body.trim(),
-              date: TODAY.toISOString(),
+              date: BACKEND ? new Date().toISOString() : TODAY.toISOString(),
               likes: 0,
             });
-            setBody("");
-            toast("Comment added (simulated)");
+            setSending(false);
+            if (ok) setBody("");
           }}
         >
           <label htmlFor="new-comment" className="sr-only">
@@ -61,7 +64,7 @@ export function Comments({ postId }: { postId: string }) {
             placeholder="Add a thoughtful comment…"
             className="min-h-11 flex-1 resize-none"
           />
-          <Button type="submit" disabled={!body.trim()}>
+          <Button type="submit" disabled={!body.trim() || sending}>
             Reply
           </Button>
         </form>
@@ -75,7 +78,8 @@ export function Comments({ postId }: { postId: string }) {
       )}
       <ul className="mt-4 divide-y">
         {list.map((c) => {
-          const a = resolveAuthor({ type: "person", id: c.authorId }, user);
+          const a = resolveAuthor({ type: "person", id: c.authorId, profile: c.author }, user);
+          const mine = BACKEND && user?.authSource === "supabase" && c.authorId === user.id;
           if (!a) return null;
           const liked = hydrated && likedComments.includes(c.id);
           return (
@@ -92,6 +96,16 @@ export function Comments({ postId }: { postId: string }) {
                 </p>
                 <p className="mt-0.5 text-sm leading-relaxed">{c.body}</p>
               </div>
+              {mine && (
+                <button
+                  type="button"
+                  aria-label="Delete comment"
+                  onClick={() => void remove(c.id)}
+                  className="inline-flex size-8 cursor-pointer items-center justify-center self-start rounded-full text-muted-foreground hover:bg-secondary"
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
+              )}
               <button
                 type="button"
                 aria-label={liked ? "Unlike comment" : "Like comment"}

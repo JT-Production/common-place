@@ -233,10 +233,13 @@ export type AuditLog = { id: string; actor: string; action: string; target: stri
 /* ───────────── Social (PD §3–4) ───────────── */
 
 export type PostKind = "text" | "image" | "video" | "link" | "raise" | "milestone" | "opportunity";
+/** Author details embedded in posts/comments loaded from Supabase (seeded content resolves them from mocks). */
+export type AuthorProfile = { name: string; handle: string; avatar: string; verified: boolean; headline: string };
+
 export type Post = {
   id: string;
   /** Person (creator id) or organisation (org id). */
-  author: { type: "person" | "org"; id: string };
+  author: { type: "person" | "org"; id: string; profile?: AuthorProfile };
   kind: PostKind;
   body: string;
   media?: string[];
@@ -252,7 +255,15 @@ export type Post = {
   reposts: number;
   pinned?: boolean;
 };
-export type PostComment = { id: string; postId: string; authorId: string; body: string; date: string; likes: number };
+export type PostComment = {
+  id: string;
+  postId: string;
+  authorId: string;
+  body: string;
+  date: string;
+  likes: number;
+  author?: AuthorProfile;
+};
 
 /* ───────────── Institutions & opportunities (WDP §3.2, §4.4; PD §6) ───────────── */
 
@@ -319,6 +330,8 @@ export type ExternalSource = {
   checkEveryHours: number;
   lastSyncAt: string;
   addedAt: string;
+  /** RSS/Atom URL for `method: "feed"` sources (read by the feed worker). */
+  feedUrl?: string;
 };
 
 export type ListingAvailability = "active" | "expired" | "unavailable";
@@ -352,6 +365,12 @@ export type ExternalListing = {
   skills?: string[];
   /** Moderation state. Only `approved` listings reach the feed. */
   review: "pending" | "approved" | "rejected";
+  /* Set when loaded from Supabase (Phase 1). Mock listings resolve these from local state instead. */
+  source?: ExternalSource;
+  reviewDecision?: "approved" | "rejected" | "duplicate";
+  reviewReason?: string;
+  reviewedAt?: string;
+  removed?: boolean;
 };
 
 export type ListingReportReason = "inaccurate" | "expired" | "suspicious" | "fee" | "duplicate" | "other";

@@ -25,24 +25,24 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AdminOpportunities } from "./admin-v2";
 import { dedupeKey, fromExternal, type FeedItem } from "@/features/opportunities/feed";
-import { useExternalState, useFeedItems } from "@/features/opportunities/use-feed";
+import {
+  useExternalState,
+  useFeedActions,
+  useFeedItems,
+  useFeedMetrics,
+  useListingReports,
+} from "@/features/opportunities/use-feed";
+import { AddListingForm, AddSourceDialog, SyncFeedsButton } from "./admin-feed-forms";
+import { BACKEND } from "@/config/backend";
 import { listingReportReasons } from "@/features/opportunities/listing-report-dialog";
 import { categoryLabel } from "@/config/opportunity-feed";
-import {
-  allExternalListings,
-  externalSources,
-  feedMetricsWeekly,
-  getExternalById,
-  getSource,
-  seededListingReports,
-} from "@/mocks/external-opportunities";
 import { useOpportunityFeed } from "@/stores/opportunity-feed-store";
 import { useAdmin } from "@/stores/admin-store";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { formatDate, formatNumber, relative } from "@/lib/formatters";
-import type { ExternalListing } from "@/types";
+import type { ExternalListing, ExternalSource } from "@/types";
 
-const TABS = ["overview", "review", "listings", "sources", "reports", "commonplace"] as const;
+const TABS = ["overview", "review", "add", "listings", "sources", "reports", "commonplace"] as const;
 type Tab = (typeof TABS)[number];
 
 export function AdminOpportunitiesHub() {
@@ -52,8 +52,8 @@ export function AdminOpportunitiesHub() {
   const hydrated = useHydrated();
   const tab: Tab = TABS.includes(params.get("tab") as Tab) ? (params.get("tab") as Tab) : "overview";
   const ext = useExternalState();
-  const reports = useOpenReports();
-  const pending = allExternalListings.filter((l) => ext.reviewOf(l) === "pending");
+  const reports = useListingReports();
+  const pending = ext.listings.filter((l) => ext.reviewOf(l) === "pending");
 
   return (
     <div className="space-y-6">
@@ -61,11 +61,18 @@ export function AdminOpportunitiesHub() {
         title="Opportunities"
         description="Commonplace listings and the external Opportunities Feed: review incoming listings, keep them fresh, manage sources and act on reports."
       />
+      {BACKEND && ext.error && (
+        <p role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm">
+          Couldn&apos;t load the feed from the database: {ext.error.message}. If the tables don&apos;t exist yet, run{" "}
+          <code>supabase/migrations/0003_opportunity_feed.sql</code>.
+        </p>
+      )}
       <Tabs value={tab} onValueChange={(v) => router.replace(`${pathname}?tab=${v}`, { scroll: false })}>
         <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
           <TabsList>
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="review">Review queue{hydrated ? ` · ${pending.length}` : ""}</TabsTrigger>
+            <TabsTrigger value="add">Add listing</TabsTrigger>
             <TabsTrigger value="listings">External listings</TabsTrigger>
             <TabsTrigger value="sources">Sources</TabsTrigger>
             <TabsTrigger value="reports">Reports{hydrated ? ` · ${reports.open.length}` : ""}</TabsTrigger>
@@ -76,6 +83,9 @@ export function AdminOpportunitiesHub() {
           {hydrated && <Overview pending={pending.length} openReports={reports.open.length} />}
         </TabsContent>
         <TabsContent value="review">{hydrated && <ReviewQueue pending={pending} />}</TabsContent>
+        <TabsContent value="add">
+          {hydrated && <AddListingForm onAdded={() => router.replace(`${pathname}?tab=review`, { scroll: false })} />}
+        </TabsContent>
         <TabsContent value="listings">{hydrated && <ListingsTable />}</TabsContent>
         <TabsContent value="sources">{hydrated && <Sources />}</TabsContent>
         <TabsContent value="reports">{hydrated && <Reports />}</TabsContent>
@@ -87,13 +97,6 @@ export function AdminOpportunitiesHub() {
   );
 }
 
-function useOpenReports() {
-  const local = useOpportunityFeed((s) => s.reports);
-  const status = useOpportunityFeed((s) => s.reportStatus);
-  const all = [...local, ...seededListingReports];
-  return { all, status, open: all.filter((r) => !status[r.id]) };
-}
-
 /* ───────────── Overview: listing health + success measures (Brief §8) ───────────── */
 
 function pctChange(cur: number, prev: number) {
@@ -103,13 +106,18 @@ function pctChange(cur: number, prev: number) {
 function Overview({ pending, openReports }: { pending: number; openReports: number }) {
   const { external, duplicates } = useFeedItems();
   const events = useOpportunityFeed((s) => s.events);
+  const metrics = useFeedMetrics();
+  const weeks = metrics.weeks;
   const listed = external.length;
   const confirmed = external.filter((i) => i.status === "open" && !i.stale).length;
   const stale = external.filter((i) => i.status === "open" && i.stale).length;
   const expired = external.filter((i) => i.status === "expired").length;
   const unavailable = external.filter((i) => i.status === "unavailable").length;
-  const cur = feedMetricsWeekly.at(-1)!;
-  const prev = feedMetricsWeekly.at(-2)!;
+  const zero = { week: "—", visits: 0, returning: 0, views: 0, saves: 0, outbound: 0, reports: 0 };
+  const cur = weeks.at(-1) ?? zero;
+  const prev = weeks.at(-2) ?? zero;
+  const ratio = (a: number, b: number) => (b ? a / b : 0);
+  const maxVisits = Math.max(1, ...weeks.map((x) => x.visits));
   const count = (t: string) => events.filter((e) => e.t === t).length;
   const visitDays = new Set(events.filter((e) => e.t === "visit").map((e) => new Date(e.at).toDateString())).size;
 
@@ -145,7 +153,9 @@ function Overview({ pending, openReports }: { pending: number; openReports: numb
       <section>
         <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
           <h2 className="font-sans text-base font-semibold tracking-normal">Success measures · week of {cur.week}</h2>
-          <span className="text-xs text-muted-foreground">vs. previous week · demo figures</span>
+          <span className="text-xs text-muted-foreground">
+            vs. previous week · {metrics.live ? "live from opportunity_events" : "demo figures"}
+          </span>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <MetricCard
@@ -156,8 +166,8 @@ function Overview({ pending, openReports }: { pending: number; openReports: numb
           />
           <MetricCard
             label="Repeat visitors"
-            value={`${Math.round((cur.returning / cur.visits) * 100)}%`}
-            delta={pctChange(cur.returning / cur.visits, prev.returning / prev.visits)}
+            value={`${Math.round(ratio(cur.returning, cur.visits) * 100)}%`}
+            delta={pctChange(ratio(cur.returning, cur.visits), ratio(prev.returning, prev.visits))}
             icon={<Repeat />}
           />
           <MetricCard
@@ -179,23 +189,27 @@ function Overview({ pending, openReports }: { pending: number; openReports: numb
             icon={<MousePointerClick />}
           >
             <p className="mt-2 text-xs text-muted-foreground">
-              {Math.round((cur.outbound / cur.views) * 100)}% of views click through to apply
+              {Math.round(ratio(cur.outbound, cur.views) * 100)}% of views click through to apply
             </p>
           </MetricCard>
-          <MetricCard label="Report rate" value={`${((cur.reports / cur.views) * 1000).toFixed(1)}‰`} icon={<Flag />}>
+          <MetricCard
+            label="Report rate"
+            value={`${(ratio(cur.reports, cur.views) * 1000).toFixed(1)}‰`}
+            icon={<Flag />}
+          >
             <p className="mt-2 text-xs text-muted-foreground">Reports per 1,000 views ({cur.reports} this week)</p>
           </MetricCard>
         </div>
         <div className="mt-4 rounded-3xl border bg-card p-5">
           <h3 className="font-sans text-sm font-semibold tracking-normal">Weekly visits</h3>
           <ul className="mt-3 space-y-2">
-            {feedMetricsWeekly.map((w) => (
+            {weeks.map((w) => (
               <li key={w.week} className="grid grid-cols-[4rem_1fr_3.5rem] items-center gap-3 text-sm">
                 <span className="text-muted-foreground">{w.week}</span>
                 <span className="h-2.5 overflow-hidden rounded-full bg-secondary">
                   <span
                     className="block h-full rounded-full bg-foreground"
-                    style={{ width: `${(w.visits / Math.max(...feedMetricsWeekly.map((x) => x.visits))) * 100}%` }}
+                    style={{ width: `${(w.visits / maxVisits) * 100}%` }}
                   />
                 </span>
                 <span className="text-right tabular">{formatNumber(w.visits)}</span>
@@ -205,29 +219,31 @@ function Overview({ pending, openReports }: { pending: number; openReports: numb
         </div>
       </section>
 
-      <section className="rounded-3xl border bg-card p-5">
-        <h2 className="font-sans text-sm font-semibold tracking-normal">Tracked in this browser</h2>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Live events from the feed, proving the tracking hooks work. In production these go to an{" "}
-          <code>opportunity_events</code> table.
-        </p>
-        <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
-          {(
-            [
-              ["Visit days", visitDays],
-              ["Views", count("view")],
-              ["Saves", count("save")],
-              ["Outbound clicks", count("outbound")],
-              ["Reports", count("report")],
-            ] as const
-          ).map(([k, v]) => (
-            <div key={k} className="rounded-2xl bg-secondary/60 p-3">
-              <dt className="text-xs text-muted-foreground">{k}</dt>
-              <dd className="mt-1 text-xl font-semibold tabular">{v}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
+      {!metrics.live && (
+        <section className="rounded-3xl border bg-card p-5">
+          <h2 className="font-sans text-sm font-semibold tracking-normal">Tracked in this browser</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Live events from the feed, proving the tracking hooks work. In production these go to an{" "}
+            <code>opportunity_events</code> table.
+          </p>
+          <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
+            {(
+              [
+                ["Visit days", visitDays],
+                ["Views", count("view")],
+                ["Saves", count("save")],
+                ["Outbound clicks", count("outbound")],
+                ["Reports", count("report")],
+              ] as const
+            ).map(([k, v]) => (
+              <div key={k} className="rounded-2xl bg-secondary/60 p-3">
+                <dt className="text-xs text-muted-foreground">{k}</dt>
+                <dd className="mt-1 text-xl font-semibold tabular">{v}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
     </div>
   );
 }
@@ -236,7 +252,7 @@ function Overview({ pending, openReports }: { pending: number; openReports: numb
 
 const FEE_PATTERN = /\b(fee|pay\s+₦?\$?\d|unlock|registration\s+fee|guaranteed)\b/i;
 
-function flagsFor(l: ExternalListing, listed: FeedItem[]) {
+function flagsFor(l: ExternalListing, listed: FeedItem[], getSource: (id: string) => ExternalSource | undefined) {
   const flags: { tone: "danger" | "warning" | "neutral"; text: string }[] = [];
   const text = [l.title, l.summary, ...l.description].join(" ");
   if (FEE_PATTERN.test(text)) flags.push({ tone: "danger", text: "Mentions a fee or guaranteed income — likely scam" });
@@ -255,17 +271,21 @@ function flagsFor(l: ExternalListing, listed: FeedItem[]) {
 }
 
 function ReviewQueue({ pending }: { pending: ExternalListing[] }) {
-  const decide = useOpportunityFeed((s) => s.decide);
-  const review = useOpportunityFeed((s) => s.review);
+  const actions = useFeedActions();
+  const ext = useExternalState();
+  const review = ext.review;
   const { items } = useFeedItems();
   const act = useAdmin((s) => s.act);
-  const decided = allExternalListings.filter((l) => review[l.id]);
+  const decided = ext.listings
+    .filter((l) => review[l.id])
+    .sort((a, b) => +new Date(review[b.id]!.at) - +new Date(review[a.id]!.at))
+    .slice(0, 30);
 
   return (
     <div className="space-y-6">
       <DemoBanner>
-        Listings arrive from approved sources and wait here until someone approves them. Decisions are saved in this
-        browser for the demo.
+        Listings arrive from approved sources (or the Add listing tab) and wait here until someone approves them.{" "}
+        {BACKEND ? "Every decision is saved and audit-logged." : "Decisions are saved in this browser for the demo."}
       </DemoBanner>
       {pending.length === 0 ? (
         <EmptyState title="Queue is clear" description="New listings from sources will appear here for review." />
@@ -273,13 +293,14 @@ function ReviewQueue({ pending }: { pending: ExternalListing[] }) {
         <ul className="space-y-4">
           {pending.map((l) => {
             const item = fromExternal(l);
-            const { flags, dup } = flagsFor(l, items);
+            const { flags, dup } = flagsFor(l, items, ext.getSource);
             return (
               <li key={l.id} className="rounded-3xl border bg-card p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-xs text-muted-foreground">
-                      {l.organisation} · via {getSource(l.sourceId)?.name} · fetched {relative(l.fetchedAt)}
+                      {l.organisation} · via {l.source?.name ?? ext.getSource(l.sourceId)?.name} · fetched{" "}
+                      {relative(l.fetchedAt)}
                     </p>
                     <h3 className="mt-0.5 font-sans text-base font-semibold tracking-normal">{l.title}</h3>
                     <p className="mt-1 text-sm text-muted-foreground">{l.summary}</p>
@@ -328,8 +349,8 @@ function ReviewQueue({ pending }: { pending: ExternalListing[] }) {
                 <div className="mt-4 flex flex-wrap gap-2 border-t pt-4">
                   <Button
                     size="sm"
-                    onClick={() => {
-                      decide(l.id, "approved");
+                    onClick={async () => {
+                      if (!(await actions.decide(l.id, "approved"))) return;
                       act(`feed:${l.id}`, "approved", "Approved external listing", l.title);
                       toast.success("Approved — now in the feed");
                     }}
@@ -340,8 +361,8 @@ function ReviewQueue({ pending }: { pending: ExternalListing[] }) {
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => {
-                        decide(l.id, "duplicate", `Duplicate of ${dup.title}`);
+                      onClick={async () => {
+                        if (!(await actions.decide(l.id, "duplicate", `Duplicate of ${dup.title}`))) return;
                         act(`feed:${l.id}`, "duplicate", "Marked listing as duplicate", l.title);
                         toast("Marked as duplicate");
                       }}
@@ -360,8 +381,8 @@ function ReviewQueue({ pending }: { pending: ExternalListing[] }) {
                         Reject
                       </Button>
                     }
-                    onConfirm={(r) => {
-                      decide(l.id, "rejected", r);
+                    onConfirm={async (r) => {
+                      if (!(await actions.decide(l.id, "rejected", r))) return;
                       act(`feed:${l.id}`, "rejected", "Rejected external listing", l.title, r);
                       toast("Rejected");
                     }}
@@ -374,7 +395,9 @@ function ReviewQueue({ pending }: { pending: ExternalListing[] }) {
       )}
       {decided.length > 0 && (
         <section>
-          <h2 className="mb-3 font-sans text-sm font-semibold tracking-normal">Reviewed in this browser</h2>
+          <h2 className="mb-3 font-sans text-sm font-semibold tracking-normal">
+            {BACKEND ? "Recently reviewed" : "Reviewed in this browser"}
+          </h2>
           <ul className="divide-y rounded-3xl border bg-card">
             {decided.map((l) => (
               <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
@@ -400,12 +423,10 @@ function ReviewQueue({ pending }: { pending: ExternalListing[] }) {
 
 function ListingsTable() {
   const ext = useExternalState();
-  const check = useOpportunityFeed((s) => s.check);
-  const remove = useOpportunityFeed((s) => s.remove);
-  const restore = useOpportunityFeed((s) => s.restore);
+  const actions = useFeedActions();
   const act = useAdmin((s) => s.act);
-  const { all } = useOpenReports();
-  const rows = allExternalListings
+  const { all } = useListingReports();
+  const rows = ext.listings
     .filter((l) => ext.reviewOf(l) === "approved")
     .map((l) => {
       const item = fromExternal(l, ext.checks[l.id]);
@@ -483,7 +504,11 @@ function ListingsTable() {
           header: "",
           cell: (r) =>
             r.removed ? (
-              <Button size="sm" variant="ghost" onClick={() => (restore(r.id), toast("Restored to the feed"))}>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={async () => (await actions.restore(r.id)) && toast("Restored to the feed")}
+              >
                 Restore
               </Button>
             ) : (
@@ -491,10 +516,10 @@ function ListingsTable() {
                 <Button
                   size="sm"
                   variant="ghost"
-                  onClick={() => {
-                    check(r.id, "active");
+                  onClick={async () => {
+                    if (!(await actions.check(r.id, "active"))) return;
                     act(`feed:${r.id}`, "checked", "Confirmed external listing active", r.title);
-                    toast.success("Checked — confirmed active (simulated)");
+                    toast.success(BACKEND ? "Checked — marked active" : "Checked — confirmed active (simulated)");
                   }}
                 >
                   <RefreshCw /> Re-check
@@ -502,8 +527,8 @@ function ListingsTable() {
                 <Button
                   size="sm"
                   variant="ghost"
-                  onClick={() => {
-                    check(r.id, "expired");
+                  onClick={async () => {
+                    if (!(await actions.check(r.id, "expired"))) return;
                     act(`feed:${r.id}`, "expired", "Marked external listing expired", r.title);
                     toast("Marked expired");
                   }}
@@ -521,8 +546,8 @@ function ListingsTable() {
                       Remove
                     </Button>
                   }
-                  onConfirm={(reason) => {
-                    remove(r.id);
+                  onConfirm={async (reason) => {
+                    if (!(await actions.remove(r.id, reason))) return;
                     act(`feed:${r.id}`, "removed", "Removed external listing", r.title, reason);
                     toast("Removed from the feed");
                   }}
@@ -541,18 +566,31 @@ const methodNames = { api: "API", feed: "RSS / feed", partner: "Partnership", ma
 
 function Sources() {
   const ext = useExternalState();
-  const setStatus = useOpportunityFeed((s) => s.setSourceStatus);
+  const actions = useFeedActions();
+  const setStatus = (id: string, status: ExternalSource["status"]) => actions.setSourceStatus(id, status);
   const act = useAdmin((s) => s.act);
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">
-        Only sources with an API, feed, partnership or written permission are listed. Paused sources&apos; listings are
-        hidden from the feed immediately.
-      </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <p className="max-w-2xl text-sm text-muted-foreground">
+          Only sources with an API, feed, partnership or written permission are listed. Paused sources&apos; listings
+          are hidden from the feed immediately.
+        </p>
+        <div className="flex gap-2">
+          <SyncFeedsButton />
+          <AddSourceDialog />
+        </div>
+      </div>
+      {ext.sources.length === 0 && (
+        <EmptyState
+          title="No sources yet"
+          description="Add the first source you have permission to list (an API, RSS feed, partnership or written OK)."
+        />
+      )}
       <ul className="grid gap-4 lg:grid-cols-2">
-        {externalSources.map((src) => {
+        {ext.sources.map((src) => {
           const status = ext.sourceOf(src.id);
-          const listings = allExternalListings.filter((l) => l.sourceId === src.id && ext.reviewOf(l) === "approved");
+          const listings = ext.listings.filter((l) => l.sourceId === src.id && ext.reviewOf(l) === "approved");
           const active = listings.filter((l) => fromExternal(l, ext.checks[l.id]).status === "open").length;
           return (
             <li key={src.id} className="flex flex-col rounded-3xl border bg-card p-5">
@@ -594,8 +632,8 @@ function Sources() {
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => {
-                      setStatus(src.id, "trusted");
+                    onClick={async () => {
+                      if (!(await setStatus(src.id, "trusted"))) return;
                       act(`src:${src.id}`, "trusted", "Resumed source", src.name);
                       toast.success(`${src.name} resumed`);
                     }}
@@ -613,8 +651,8 @@ function Sources() {
                         Pause
                       </Button>
                     }
-                    onConfirm={(r) => {
-                      setStatus(src.id, "paused");
+                    onConfirm={async (r) => {
+                      if (!(await setStatus(src.id, "paused"))) return;
                       act(`src:${src.id}`, "paused", "Paused source", src.name, r);
                       toast(`${src.name} paused`);
                     }}
@@ -624,8 +662,8 @@ function Sources() {
                   <Button
                     size="sm"
                     variant="ghost"
-                    onClick={() => {
-                      setStatus(src.id, "trusted");
+                    onClick={async () => {
+                      if (!(await setStatus(src.id, "trusted"))) return;
                       act(`src:${src.id}`, "trusted", "Promoted source to trusted", src.name);
                       toast.success(`${src.name} is now trusted`);
                     }}
@@ -645,10 +683,9 @@ function Sources() {
 /* ───────────── Reports ───────────── */
 
 function Reports() {
-  const { all, status } = useOpenReports();
-  const resolve = useOpportunityFeed((s) => s.resolveReport);
-  const check = useOpportunityFeed((s) => s.check);
-  const remove = useOpportunityFeed((s) => s.remove);
+  const { all, status } = useListingReports();
+  const actions = useFeedActions();
+  const ext = useExternalState();
   const act = useAdmin((s) => s.act);
   const open = all.filter((r) => !status[r.id]);
   const closed = all.filter((r) => status[r.id]);
@@ -660,7 +697,7 @@ function Reports() {
       ) : (
         <ul className="space-y-3">
           {open.map((r) => {
-            const l = getExternalById(r.listingId);
+            const l = ext.getById(r.listingId);
             const href = l ? `/opportunities/${l.slug}` : "#";
             return (
               <li key={r.id} className="rounded-3xl border bg-card p-5">
@@ -682,9 +719,9 @@ function Reports() {
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => {
-                      check(r.listingId, "active");
-                      resolve(r.id, "dismissed");
+                    onClick={async () => {
+                      if (!(await actions.check(r.listingId, "active"))) return;
+                      if (!(await actions.resolveReport(r.id, "dismissed"))) return;
                       act(
                         `feed:${r.listingId}`,
                         "checked",
@@ -699,9 +736,9 @@ function Reports() {
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => {
-                      check(r.listingId, "expired");
-                      resolve(r.id, "actioned");
+                    onClick={async () => {
+                      if (!(await actions.check(r.listingId, "expired"))) return;
+                      if (!(await actions.resolveReport(r.id, "actioned"))) return;
                       act(`feed:${r.listingId}`, "expired", "Marked reported listing expired", r.listingTitle);
                       toast("Marked expired");
                     }}
@@ -712,9 +749,9 @@ function Reports() {
                     size="sm"
                     variant="ghost"
                     className="text-destructive"
-                    onClick={() => {
-                      remove(r.listingId);
-                      resolve(r.id, "actioned");
+                    onClick={async () => {
+                      if (!(await actions.remove(r.listingId, listingReportReasons[r.reason]))) return;
+                      if (!(await actions.resolveReport(r.id, "actioned"))) return;
                       act(
                         `feed:${r.listingId}`,
                         "removed",
@@ -727,7 +764,11 @@ function Reports() {
                   >
                     Remove listing
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => (resolve(r.id, "dismissed"), toast("Dismissed"))}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={async () => (await actions.resolveReport(r.id, "dismissed")) && toast("Dismissed")}
+                  >
                     Dismiss
                   </Button>
                 </div>

@@ -10,6 +10,10 @@ import { SaveButton } from "@/components/shared/save-button";
 import { formatMoney } from "@/lib/formatters";
 import type { CurrencyCode } from "@/types";
 import { cn } from "@/lib/utils";
+import { BACKEND, isUuid } from "@/config/backend";
+import { getSupabase } from "@/lib/supabase/client";
+import { reportContent } from "@/lib/backend/social";
+import { useSession } from "@/stores/session-store";
 
 export function ShareButton({ title, className }: { title: string; className?: string }) {
   return (
@@ -54,7 +58,10 @@ export function ReportDialog({
   trigger,
   open: controlledOpen,
   onOpenChange,
+  target,
 }: {
+  /** Database target: when set (and a real account is signed in), the report is stored in content_reports. */
+  target?: { type: "post" | "comment" | "profile"; id: string };
   targetLabel: string;
   kind?: ReportKind;
   /** Custom trigger element (defaults to a small "Report this …" link). Pass `null` when controlled. */
@@ -67,6 +74,7 @@ export function ReportDialog({
   const setOpen = onOpenChange ?? setUncontrolledOpen;
   const [reason, setReason] = useState("");
   const [details, setDetails] = useState("");
+  const [sending, setSending] = useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       {trigger !== null && (
@@ -113,13 +121,36 @@ export function ReportDialog({
         />
         <Button
           className="mt-4 w-full"
-          disabled={!reason}
-          onClick={() => {
+          disabled={!reason || sending}
+          onClick={async () => {
+            const sb = BACKEND ? getSupabase() : null;
+            const user = useSession.getState().user;
+            const live = !!(sb && target && isUuid(target.id) && user?.authSource === "supabase");
+            if (live) {
+              setSending(true);
+              try {
+                await reportContent(
+                  sb!,
+                  user!.id,
+                  target!.type,
+                  target!.id,
+                  reason,
+                  details.trim().slice(0, 500) || undefined,
+                );
+              } catch (e) {
+                toast.error("Couldn't send the report", { description: e instanceof Error ? e.message : String(e) });
+                return;
+              } finally {
+                setSending(false);
+              }
+            }
             setOpen(false);
             setReason("");
             setDetails("");
             toast.success("Report submitted", {
-              description: "Simulated — reported content goes to the moderation queue for review and action.",
+              description: live
+                ? "Thanks — our team will review it."
+                : "Simulated — reported content goes to the moderation queue for review and action.",
             });
           }}
         >

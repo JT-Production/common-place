@@ -6,6 +6,7 @@
  */
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { persistToggle, type ToggleKind } from "@/lib/backend/sync";
 import type { Post, PostComment } from "@/types";
 
 type SocialState = {
@@ -27,41 +28,36 @@ type SocialState = {
 };
 
 const flip = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+type ListKey = "liked" | "reposted" | "bookmarkedPosts" | "followingOrgs" | "likedComments";
 
 export const useSocial = create<SocialState>()(
   persist(
-    (set, get) => ({
-      liked: ["p1", "p4"],
-      reposted: [],
-      bookmarkedPosts: ["p5", "p9"],
-      followingOrgs: ["o1", "o2"],
-      likedComments: [],
-      localComments: [],
-      localPosts: [],
-      toggleLike: (id) => {
-        set({ liked: flip(get().liked, id) });
-        return get().liked.includes(id);
-      },
-      toggleRepost: (id) => {
-        set({ reposted: flip(get().reposted, id) });
-        return get().reposted.includes(id);
-      },
-      toggleBookmark: (id) => {
-        set({ bookmarkedPosts: flip(get().bookmarkedPosts, id) });
-        return get().bookmarkedPosts.includes(id);
-      },
-      toggleFollowOrg: (id) => {
-        set({ followingOrgs: flip(get().followingOrgs, id) });
-        return get().followingOrgs.includes(id);
-      },
-      toggleCommentLike: (id) => {
-        set({ likedComments: flip(get().likedComments, id) });
-        return get().likedComments.includes(id);
-      },
-      addComment: (c) => set((s) => ({ localComments: [...s.localComments, c] })),
-      addPost: (p) => set((s) => ({ localPosts: [p, ...s.localPosts] })),
-      removePost: (id) => set((s) => ({ localPosts: s.localPosts.filter((p) => p.id !== id) })),
-    }),
+    (set, get) => {
+      /** Optimistic toggle + database write (when BACKEND is on), rolled back if the write fails. */
+      const toggle = (key: ListKey, kind: ToggleKind, id: string) => {
+        set({ [key]: flip(get()[key], id) } as Pick<SocialState, ListKey>);
+        const on = get()[key].includes(id);
+        persistToggle(kind, id, on, () => set({ [key]: flip(get()[key], id) } as Pick<SocialState, ListKey>));
+        return on;
+      };
+      return {
+        liked: ["p1", "p4"],
+        reposted: [],
+        bookmarkedPosts: ["p5", "p9"],
+        followingOrgs: ["o1", "o2"],
+        likedComments: [],
+        localComments: [],
+        localPosts: [],
+        toggleLike: (id) => toggle("liked", "like", id),
+        toggleRepost: (id) => toggle("reposted", "repost", id),
+        toggleBookmark: (id) => toggle("bookmarkedPosts", "bookmark", id),
+        toggleFollowOrg: (id) => toggle("followingOrgs", "followOrg", id),
+        toggleCommentLike: (id) => toggle("likedComments", "likeComment", id),
+        addComment: (c) => set((s) => ({ localComments: [...s.localComments, c] })),
+        addPost: (p) => set((s) => ({ localPosts: [p, ...s.localPosts] })),
+        removePost: (id) => set((s) => ({ localPosts: s.localPosts.filter((p) => p.id !== id) })),
+      };
+    },
     { name: "cp-social", skipHydration: true },
   ),
 );

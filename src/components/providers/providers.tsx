@@ -14,6 +14,8 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { getSupabase } from "@/lib/supabase/client";
 import { loadAppUser } from "@/lib/supabase/auth";
 import { DEMO_MODE } from "@/config/demo";
+import { BACKEND } from "@/config/backend";
+import { onToggleSynced, startUserStateSync } from "@/lib/backend/sync";
 
 /**
  * Rehydrate persisted stores after mount so server and first client render match, then keep the
@@ -28,15 +30,19 @@ function StoreHydrator() {
       // Outside demo mode only real (Supabase) accounts may be signed in: drop leftover demo personas.
       const restored = useSession.getState().user;
       if (!DEMO_MODE && restored && restored.authSource !== "supabase") useSession.setState({ user: null });
-      void useSaved.persist.rehydrate();
-      void useActivity.persist.rehydrate();
-      void useDraft.persist.rehydrate();
-      void useSocial.persist.rehydrate();
-      void useOpportunities.persist.rehydrate();
-      void useOpportunityFeed.persist.rehydrate();
+      await Promise.all([
+        useSaved.persist.rehydrate(),
+        useActivity.persist.rehydrate(),
+        useDraft.persist.rehydrate(),
+        useSocial.persist.rehydrate(),
+        useOpportunities.persist.rehydrate(),
+        useOpportunityFeed.persist.rehydrate(),
+      ]);
+      // Real accounts: replace saves/follows/likes/bookmarks with the user's database rows.
+      const stopSync = startUserStateSync();
 
       const sb = getSupabase();
-      if (!sb || !active) return;
+      if (!sb || !active) return stopSync();
       const { data } = sb.auth.onAuthStateChange((event, session) => {
         // Defer Supabase calls out of the callback (calling the client inside it can deadlock).
         setTimeout(async () => {
@@ -51,7 +57,10 @@ function StoreHydrator() {
           if (active) setAuthUser(appUser);
         }, 0);
       });
-      unsubscribe = () => data.subscription.unsubscribe();
+      unsubscribe = () => {
+        data.subscription.unsubscribe();
+        stopSync();
+      };
     })();
     return () => {
       active = false;
@@ -70,11 +79,49 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
       <QueryClientProvider client={queryClient}>
         <StoreHydrator />
+        <SyncedInvalidation client={queryClient} />
+        <NotificationsRealtime client={queryClient} />
         {children}
         <ThemedToaster />
       </QueryClientProvider>
     </ThemeProvider>
   );
+}
+
+/** Refresh post/profile counts after a like, repost or follow is written. */
+function SyncedInvalidation({ client }: { client: QueryClient }) {
+  useEffect(
+    () =>
+      onToggleSynced((kind, id) => {
+        if (kind === "like" || kind === "repost") void client.invalidateQueries({ queryKey: ["posts"] });
+        if (kind === "likeComment" || id === "*") void client.invalidateQueries({ queryKey: ["comments"] });
+        if (kind === "followPerson") void client.invalidateQueries({ queryKey: ["profile"] });
+        if (kind === "saveOpportunity") void client.invalidateQueries({ queryKey: ["feed-metrics"] });
+      }),
+    [client],
+  );
+  return null;
+}
+
+/** One realtime channel per signed-in account: new notifications refresh the bell and the inbox instantly. */
+function NotificationsRealtime({ client }: { client: QueryClient }) {
+  const uid = useSession((s) => (BACKEND && s.user?.authSource === "supabase" ? s.user.id : null));
+  useEffect(() => {
+    const sb = uid ? getSupabase() : null;
+    if (!sb || !uid) return;
+    const channel = sb
+      .channel(`notifications:${uid}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${uid}` },
+        () => void client.invalidateQueries({ queryKey: ["notifications", uid] }),
+      )
+      .subscribe();
+    return () => {
+      void sb.removeChannel(channel);
+    };
+  }, [uid, client]);
+  return null;
 }
 
 function ThemedToaster() {

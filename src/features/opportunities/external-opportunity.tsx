@@ -28,7 +28,6 @@ import { ListingReportDialog } from "./listing-report-dialog";
 import { fromExternal, isOpen } from "./feed";
 import { useExternalState, useFeedItems } from "./use-feed";
 import { categoryLabel, STALE_AFTER_DAYS } from "@/config/opportunity-feed";
-import { getExternalBySlug, getSource } from "@/mocks/external-opportunities";
 import { opportunityTypeLabels } from "@/mocks/opportunities";
 import { useOpportunityFeed } from "@/stores/opportunity-feed-store";
 import { useSession } from "@/stores/session-store";
@@ -44,17 +43,18 @@ const methodLabel = {
 
 export function ExternalOpportunity({ slug }: { slug: string }) {
   const hydrated = useHydrated();
-  const listing = getExternalBySlug(slug);
   const ext = useExternalState();
+  const listing = ext.getBySlug(slug);
+  const listingId = listing?.id;
   const { items } = useFeedItems();
   const isAdmin = useSession((s) => s.user?.role === "admin");
   const track = useOpportunityFeed((s) => s.track);
 
   useEffect(() => {
-    if (hydrated && listing) track("view", listing.id, true);
-  }, [hydrated, listing, track]);
+    if (hydrated && listingId) track("view", listingId, true);
+  }, [hydrated, listingId, track]);
 
-  if (!hydrated) return <Skeleton className="h-[480px] w-full rounded-[28px]" />;
+  if (!hydrated || !ext.ready) return <Skeleton className="h-[480px] w-full rounded-[28px]" />;
   const listed = listing ? ext.isListed(listing) : false;
   if (!listing || (!listed && !isAdmin))
     return (
@@ -70,7 +70,13 @@ export function ExternalOpportunity({ slug }: { slug: string }) {
     );
 
   const item = fromExternal(listing, ext.checks[listing.id]);
-  const src = getSource(listing.sourceId)!;
+  const src = listing.source ?? {
+    name: "an external source",
+    domain: new URL(listing.url).hostname,
+    method: "manual" as const,
+    basis: "",
+    homepage: listing.url,
+  };
   const host = src.domain;
   const open = isOpen(item);
   const more = items.filter((i) => i.id !== item.id && i.category === item.category && isOpen(i)).slice(0, 2);
