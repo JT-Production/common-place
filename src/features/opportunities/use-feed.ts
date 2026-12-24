@@ -208,6 +208,8 @@ export function useFeedActions() {
             check_every_hours: s.checkEveryHours,
             feed_url: s.feedUrl ?? null,
             status: s.status,
+            default_type: s.defaultType,
+            default_regions: s.defaultRegions,
           }),
         store.addSource,
       ),

@@ -1,6 +1,7 @@
 /**
- * Feed worker (Phase 1): reads each active feed source's RSS/Atom URL and adds new items to the review queue
- * as `pending` listings, then expires listings whose deadline has passed.
+ * Feed worker (Phase 1): reads each active feed source's RSS/Atom URL and adds new items. Items from
+ * `trusted` sources are published straight away (auto-approved); `probation` sources' items wait in the
+ * review queue as `pending`. Then it expires listings whose deadline has passed.
  *
  * Callers:
  *  - Vercel Cron (vercel.json), authorised by `Authorization: Bearer $CRON_SECRET` (Vercel sends this itself).
@@ -20,6 +21,7 @@ const FETCH_TIMEOUT_MS = 15_000;
 
 type FeedSource = {
   id: string;
+  status: "trusted" | "probation";
   name: string;
   feed_url: string;
   default_type: string;
@@ -74,6 +76,8 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trim
 async function syncSource(sb: SupabaseClient, src: FeedSource) {
   const xml = await readFeed(src.feed_url);
   const items = parseFeed(xml).slice(0, MAX_ITEMS_PER_SOURCE);
+  const trusted = src.status === "trusted";
+  const now = new Date().toISOString();
   const rows = items
     .filter((i) => i.title.length >= 3)
     .map((i) => {
@@ -97,7 +101,10 @@ async function syncSource(sb: SupabaseClient, src: FeedSource) {
         regions: src.default_regions?.length ? src.default_regions : ["global"],
         category_slugs: [],
         posted_at: i.published ?? new Date().toISOString(),
-        review: "pending",
+        // Trusted sources skip the queue; admins can still remove any listing afterwards.
+        review: trusted ? "approved" : "pending",
+        review_reason: trusted ? "Auto-approved: trusted source" : null,
+        reviewed_at: trusted ? now : null,
         created_by: null,
       };
     });
@@ -111,8 +118,8 @@ async function syncSource(sb: SupabaseClient, src: FeedSource) {
     if (error) throw new Error(error.message);
     added = data?.length ?? 0;
   }
-  await sb.from("opportunity_sources").update({ last_sync_at: new Date().toISOString() }).eq("id", src.id);
-  return { found: items.length, added };
+  await sb.from("opportunity_sources").update({ last_sync_at: now }).eq("id", src.id);
+  return { found: items.length, added, published: trusted ? added : 0 };
 }
 
 async function run(req: NextRequest) {
@@ -127,7 +134,7 @@ async function run(req: NextRequest) {
   const only = req.nextUrl.searchParams.get("source");
   let q = sb
     .from("opportunity_sources")
-    .select("id, name, feed_url, default_type, default_regions, categories")
+    .select("id, name, status, feed_url, default_type, default_regions, categories")
     .eq("method", "feed")
     .neq("status", "paused")
     .not("feed_url", "is", null);
@@ -148,6 +155,7 @@ async function run(req: NextRequest) {
   return NextResponse.json({
     sources: results,
     added: results.reduce((n, r) => n + ("added" in r ? (r.added ?? 0) : 0), 0),
+    published: results.reduce((n, r) => n + ("published" in r ? (r.published ?? 0) : 0), 0),
     expired: typeof expired === "number" ? expired : 0,
   });
 }

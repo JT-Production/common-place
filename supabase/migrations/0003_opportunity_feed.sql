@@ -227,7 +227,7 @@ begin
     if tg_op = 'INSERT' then
       insert into public.audit_logs (actor_id, action, target_type, target_id, meta)
       values (auth.uid(), 'listing.created', 'external_listing', new.id::text,
-              jsonb_build_object('title', new.title, 'source', new.source_id));
+              jsonb_build_object('title', new.title, 'source', new.source_id, 'review', new.review));
     else
       if new.review is distinct from old.review then
         insert into public.audit_logs (actor_id, action, target_type, target_id, reason, meta)

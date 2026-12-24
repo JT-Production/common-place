@@ -284,7 +284,8 @@ function ReviewQueue({ pending }: { pending: ExternalListing[] }) {
   return (
     <div className="space-y-6">
       <DemoBanner>
-        Listings arrive from approved sources (or the Add listing tab) and wait here until someone approves them.{" "}
+        Listings from probation sources (and the Add listing tab) wait here until an admin approves them. Feed
+        items from trusted sources publish automatically.{" "}
         {BACKEND ? "Every decision is saved and audit-logged." : "Decisions are saved in this browser for the demo."}
       </DemoBanner>
       {pending.length === 0 ? (

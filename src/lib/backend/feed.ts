@@ -77,6 +77,8 @@ export const toSource = (r: SourceRow): ExternalSource => ({
   lastSyncAt: r.last_sync_at ?? r.added_at,
   addedAt: r.added_at,
   feedUrl: r.feed_url ?? undefined,
+  defaultType: r.default_type as OpportunityType,
+  defaultRegions: r.default_regions as Region[],
 });
 
 export const toListing = (r: ListingRow, sources: Map<string, ExternalSource>): ExternalListing => ({
@@ -246,6 +248,8 @@ export type NewSource = Pick<SourceRow, "name" | "domain" | "homepage" | "method
   check_every_hours?: number;
   feed_url?: string | null;
   status?: ExternalSource["status"];
+  default_type?: string;
+  default_regions?: string[];
 };
 export const createSource = async (sb: SupabaseClient, s: NewSource) => {
   const { data, error } = await sb.from("opportunity_sources").insert(s).select("*").single<SourceRow>();

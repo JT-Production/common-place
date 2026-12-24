@@ -332,6 +332,9 @@ export type ExternalSource = {
   addedAt: string;
   /** RSS/Atom URL for `method: "feed"` sources (read by the feed worker). */
   feedUrl?: string;
+  /** Applied to items the feed worker adds (feeds don't say what kind of opportunity an item is). */
+  defaultType?: OpportunityType;
+  defaultRegions?: Region[];
 };
 
 export type ListingAvailability = "active" | "expired" | "unavailable";

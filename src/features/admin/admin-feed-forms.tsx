@@ -94,6 +94,8 @@ export function AddSourceDialog() {
     status: "probation" as ExternalSource["status"],
     checkEveryHours: 24,
     categories: [] as OpportunityCategory[],
+    defaultType: "job" as OpportunityType,
+    defaultRegions: ["global"] as Region[],
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { addSource } = useFeedActions();
@@ -123,6 +125,8 @@ export function AddSourceDialog() {
       categories: f.categories,
       checkEveryHours: f.checkEveryHours,
       feedUrl: f.method === "feed" ? f.feedUrl.trim() : undefined,
+      defaultType: f.defaultType,
+      defaultRegions: f.defaultRegions.length ? f.defaultRegions : ["global"],
       lastSyncAt: now,
       addedAt: now,
     };
@@ -195,6 +199,36 @@ export function AddSourceDialog() {
               />
             </FormField>
           )}
+          {f.method === "feed" && (
+            <>
+              <FormField
+                id="src-type"
+                label="Feed items are"
+                hint="Feeds don't say what kind of opportunity an item is."
+              >
+                <NativeSelect
+                  id="src-type"
+                  value={f.defaultType}
+                  onChange={(e) => set("defaultType", e.target.value as OpportunityType)}
+                >
+                  {Object.entries(opportunityTypeLabels).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </FormField>
+              <div className="space-y-1.5">
+                <p className="text-sm font-medium">Who can usually apply</p>
+                <Chips
+                  label="Who can usually apply"
+                  options={[...regionOptions, { id: "global" as Region, label: "Anywhere" }]}
+                  value={f.defaultRegions}
+                  onChange={(v) => set("defaultRegions", v)}
+                />
+              </div>
+            </>
+          )}
           <FormField
             id="src-basis"
             label="Permission basis"
@@ -224,7 +258,15 @@ export function AddSourceDialog() {
             )}
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField id="src-status" label="Starting status" hint="Probation: every listing is reviewed.">
+            <FormField
+              id="src-status"
+              label="Starting status"
+              hint={
+                f.status === "trusted"
+                  ? "Trusted: new feed items publish without review."
+                  : "Probation: every new item waits for review."
+              }
+            >
               <NativeSelect
                 id="src-status"
                 value={f.status}
@@ -571,16 +613,18 @@ export function SyncFeedsButton() {
           const body = (await res.json().catch(() => ({}))) as {
             error?: string;
             added?: number;
+            published?: number;
             expired?: number;
             sources?: { name: string; error?: string }[];
           };
           if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
           const failed = (body.sources ?? []).filter((s) => s.error);
+          const queued = (body.added ?? 0) - (body.published ?? 0);
           const desc = [
-            `${body.sources?.length ?? 0} feed source(s) checked, ${body.expired ?? 0} listing(s) expired.`,
+            `${body.published ?? 0} published from trusted sources. ${body.sources?.length ?? 0} feed source(s) checked, ${body.expired ?? 0} listing(s) expired.`,
             ...failed.map((s) => `${s.name}: ${s.error}`),
           ].join(" ");
-          (failed.length ? toast.warning : toast.success)(`${body.added ?? 0} new listing(s) in the review queue`, {
+          (failed.length ? toast.warning : toast.success)(`${queued} new listing(s) in the review queue`, {
             description: desc,
           });
         } catch (e) {
