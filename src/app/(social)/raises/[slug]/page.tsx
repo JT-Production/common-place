@@ -29,7 +29,8 @@ import { publicRaises } from "@/mocks/raises";
 import { getCategory } from "@/mocks/categories";
 import { formatDate, formatMoney, formatNumber, relative } from "@/lib/formatters";
 import { FulfilmentTracker } from "@/features/raises/components/fulfilment-tracker";
-import { refundRules } from "@/config/fulfilment";
+import { COMMONPLACE_FULFILMENT, PROOF_DEADLINE_DAYS, refundRules } from "@/config/fulfilment";
+import { PayoutTracker } from "@/features/raises/components/payout-tracker";
 import { postsByPerson } from "@/mocks/posts";
 
 export function generateStaticParams() {
@@ -112,8 +113,13 @@ export default async function RaisePage({ params }: { params: Promise<{ slug: st
                 </p>
               </div>
             )}
-            {raise.fulfilment && raise.fulfilment.stage !== "awaiting_target" && (
-              <FulfilmentTracker fulfilment={raise.fulfilment} className="mt-6" />
+            {COMMONPLACE_FULFILMENT ? (
+              raise.fulfilment &&
+              raise.fulfilment.stage !== "awaiting_target" && (
+                <FulfilmentTracker fulfilment={raise.fulfilment} className="mt-6" />
+              )
+            ) : (
+              <PayoutTracker raise={raise} className="mt-6" />
             )}
 
             <Tabs defaultValue="story" className="mt-8">
@@ -143,8 +149,9 @@ export default async function RaisePage({ params }: { params: Promise<{ slug: st
                     </p>
                   )}
                   <p className="mt-3 text-xs text-muted-foreground">
-                    Specifications were captured at review. Commonplace buys approved goods from a verified partner
-                    vendor and pays them directly — the organiser doesn&apos;t receive cash for goods.
+                    {COMMONPLACE_FULFILMENT
+                      ? "Specifications were captured at review. Commonplace buys approved goods from a verified partner vendor and pays them directly — the organiser doesn't receive cash for goods."
+                      : `Specifications were captured at review. When funded, the money goes to the organiser, who must post a receipt or photo of the purchase within ${PROOF_DEADLINE_DAYS} days.`}
                   </p>
                   {raise.evidence && raise.evidence.length > 0 && (
                     <div className="mt-4 flex flex-wrap gap-2">

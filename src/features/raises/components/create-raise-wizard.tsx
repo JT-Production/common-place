@@ -26,7 +26,12 @@ import { SmartImage } from "@/components/shared/smart-image";
 import { Progress } from "@/components/ui/progress";
 import { ImageUploader } from "./image-uploader";
 import { basicsSchema, breakdownSchema, fundingSchema, needSchema, storySchema, type RaiseDraft } from "../schemas";
-import { RECOMMENDED_DURATION_DAYS, refundRules } from "@/config/fulfilment";
+import {
+  COMMONPLACE_FULFILMENT,
+  PROOF_DEADLINE_DAYS,
+  RECOMMENDED_DURATION_DAYS,
+  refundRules,
+} from "@/config/fulfilment";
 import { categories, getCategory } from "@/mocks/categories";
 import { currencies } from "@/config/site";
 import { useDraft } from "@/stores/draft-store";
@@ -185,8 +190,10 @@ export function CreateRaiseWizard() {
         </span>
         <h1 className="mt-6 text-3xl font-semibold tracking-tight">Submitted for review</h1>
         <p className="mt-2 text-muted-foreground">
-          We&apos;ll check the need, evidence and specs against our guidelines and confirm them with you. Once funded,
-          Commonplace assigns a vendor and delivers — you&apos;ll confirm receipt.
+          We&apos;ll check the need, evidence and specs against our guidelines and confirm them with you.{" "}
+          {COMMONPLACE_FULFILMENT
+            ? "Once funded, Commonplace assigns a vendor and delivers — you'll confirm receipt."
+            : `Once funded, the money is paid out to you — then post a receipt or photo within ${PROOF_DEADLINE_DAYS} days.`}
         </p>
         <div className="mx-auto mt-6 flex max-w-sm items-center gap-3 rounded-2xl bg-orange-soft p-4 text-left text-sm text-warning">
           <Clock className="size-5 shrink-0" />
@@ -469,8 +476,10 @@ export function CreateRaiseWizard() {
         {step === 5 && (
           <div>
             <p className="text-sm text-muted-foreground">
-              List each item or service. Add specs (model, size, quantity) so Commonplace can procure exactly what you
-              need.
+              List each item or service. Add specs (model, size, quantity) so{" "}
+              {COMMONPLACE_FULFILMENT
+                ? "Commonplace can procure exactly what you need."
+                : "supporters know exactly what you'll buy."}
             </p>
             <ul className="mt-5 space-y-3">
               {fields.map((f, i) => (
@@ -557,7 +566,11 @@ export function CreateRaiseWizard() {
             <FormField
               id="needSummary"
               label="Exactly what's needed"
-              hint="One clear sentence. This is confirmed at approval and used to brief the vendor."
+              hint={
+                COMMONPLACE_FULFILMENT
+                  ? "One clear sentence. This is confirmed at approval and used to brief the vendor."
+                  : "One clear sentence. This is confirmed at approval and your proof of purchase is checked against it."
+              }
               error={errors.needSummary?.message}
             >
               <Textarea
@@ -572,7 +585,11 @@ export function CreateRaiseWizard() {
               id="substitutions"
               label="Acceptable substitutions"
               optional
-              hint="If the exact item isn't available, what would you accept? Recipients don't choose vendors."
+              hint={
+                COMMONPLACE_FULFILMENT
+                  ? "If the exact item isn't available, what would you accept? Recipients don't choose vendors."
+                  : "If the exact item isn't available, what else would you buy? Agreed now so your proof matches."
+              }
             >
               <Textarea
                 id="substitutions"

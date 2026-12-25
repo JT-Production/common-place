@@ -68,3 +68,11 @@
 - **`src/proxy.ts` refreshes the session only for `/admin` and only outside demo mode.**
   - The preview runs in a cross-site iframe, where server-set cookies are unreliable.
   - Extend the matcher as more pages read user data on the server.
+
+## Raises MVP: pay the creator, require proof (30 Nov 2026)
+
+- **Commonplace no longer buys items for creators in the MVP.** Funds from a funded Raise, minus fees, go to the creator's payout account.
+- **Proof of purchase is required within 14 days** (`PROOF_DEADLINE_DAYS`): a receipt and/or photo plus a note, shown publicly on the Raise.
+- **Admins review proof** (Admin → Payouts & proof): accept, flag with a reason (the creator can post new proof), or remind when overdue.
+- **The vendor model is switched off, not deleted.** `COMMONPLACE_FULFILMENT` in `src/config/fulfilment.ts` brings back vendor assignment, delivery tracking, the Vendors page and Delivery details.
+- Settings → Delivery details is replaced by Payout account (display-only until Phase 4).

@@ -16,6 +16,7 @@ import {
   Globe,
   KeyRound,
   Truck,
+  Landmark,
   Lock,
   Monitor,
   Moon,
@@ -42,6 +43,7 @@ import { DemoBanner } from "@/components/shared/demo-banner";
 import { useSession } from "@/stores/session-store";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { currencies } from "@/config/site";
+import { COMMONPLACE_FULFILMENT, PROOF_DEADLINE_DAYS } from "@/config/fulfilment";
 import { cn } from "@/lib/utils";
 
 const sections = [
@@ -51,7 +53,10 @@ const sections = [
   { id: "notifications", label: "Notifications", Icon: Bell },
   { id: "privacy", label: "Privacy", Icon: Eye },
   { id: "payments", label: "Payment methods", Icon: CreditCard },
-  { id: "delivery", label: "Delivery details", Icon: Truck },
+  // MVP: creators are paid out directly, so they need a payout account instead of a delivery address.
+  COMMONPLACE_FULFILMENT
+    ? { id: "delivery", label: "Delivery details", Icon: Truck }
+    : { id: "payout", label: "Payout account", Icon: Landmark },
   { id: "language", label: "Language & currency", Icon: Globe },
   { id: "appearance", label: "Appearance", Icon: Palette },
   { id: "danger", label: "Delete account", Icon: Trash2 },
@@ -539,6 +544,38 @@ function Section({ id }: { id: SectionId }) {
               hint="e.g. gate code, best time to deliver"
             >
               <Input id="dl-notes" />
+            </FormField>
+          </div>
+        </Panel>
+      );
+    case "payout":
+      return (
+        <Panel
+          title="Payout account"
+          description={`Where the money from your funded Raises is sent, minus fees. You must post proof of purchase within ${PROOF_DEADLINE_DAYS} days of each payout.`}
+          footer={<Button onClick={() => toast.success("Payout account saved (simulated)")}>Save</Button>}
+        >
+          <DemoBanner className="mb-5">
+            Payouts aren&apos;t live yet. In Phase 4 the account is verified by the payment provider and stored by them
+            — not by Commonplace. Nothing entered here is saved.
+          </DemoBanner>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField id="po-country" label="Country">
+              <NativeSelect id="po-country" defaultValue="NG">
+                <option value="NG">Nigeria</option>
+                <option value="GH">Ghana</option>
+                <option value="KE">Kenya</option>
+                <option value="ZA">South Africa</option>
+              </NativeSelect>
+            </FormField>
+            <FormField id="po-bank" label="Bank">
+              <Input id="po-bank" placeholder="e.g. GTBank" autoComplete="off" />
+            </FormField>
+            <FormField id="po-number" label="Account number" hint="10 digits (NUBAN)">
+              <Input id="po-number" inputMode="numeric" maxLength={10} autoComplete="off" />
+            </FormField>
+            <FormField id="po-name" label="Account name" hint="Must match your verified name">
+              <Input id="po-name" defaultValue={user?.name} autoComplete="off" />
             </FormField>
           </div>
         </Panel>

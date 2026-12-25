@@ -9,7 +9,7 @@ export const metadata = { title: "Help centre" };
 const topics = [
   { Icon: Rocket, t: "Creating a Raise", d: "Drafts, review, editing and updates", href: "/faq" },
   { Icon: CreditCard, t: "Contributing", d: "Payments, receipts and privacy", href: "/faq" },
-  { Icon: Wallet, t: "Fulfilment & refunds", d: "How funded needs are delivered", href: "/how-it-works" },
+  { Icon: Wallet, t: "Payouts & refunds", d: "How funded Raises are paid out", href: "/how-it-works" },
   { Icon: UserRound, t: "Your account", d: "Profile, security and settings", href: "/settings" },
   { Icon: ShieldCheck, t: "Trust & safety", d: "Verification, reviews and reporting", href: "/trust-safety" },
   { Icon: BookOpen, t: "Guidelines", d: "What's allowed on Commonplace", href: "/guidelines" },

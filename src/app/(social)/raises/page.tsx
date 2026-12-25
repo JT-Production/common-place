@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { PackageCheck, RotateCcw, Truck } from "lucide-react";
+import { PackageCheck, Receipt, RotateCcw, Truck } from "lucide-react";
+import { COMMONPLACE_FULFILMENT, PROOF_DEADLINE_DAYS } from "@/config/fulfilment";
 import { PageHeader } from "@/components/shared/headers";
 import { SearchBar } from "@/components/shared/search-bar";
 import { ExploreView } from "@/features/discovery/explore-view";
@@ -16,11 +17,17 @@ const steps = [
     t: "A specific need",
     d: "Each Raise names the exact item, service or resource — with evidence — approved before it goes live.",
   },
-  {
-    Icon: Truck,
-    t: "Fulfilled by Commonplace",
-    d: "When fully funded, we buy from a verified partner vendor and pay them directly.",
-  },
+  COMMONPLACE_FULFILMENT
+    ? {
+        Icon: Truck,
+        t: "Fulfilled by Commonplace",
+        d: "When fully funded, we buy from a verified partner vendor and pay them directly.",
+      }
+    : {
+        Icon: Receipt,
+        t: "Paid to the creator, with proof",
+        d: `When funded, the money goes to the creator, who must post a receipt or photo within ${PROOF_DEADLINE_DAYS} days.`,
+      },
   {
     Icon: RotateCcw,
     t: "Refunds if it falls short",

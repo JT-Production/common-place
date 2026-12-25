@@ -42,6 +42,10 @@ import { daysLeft, formatDate, formatMoney, formatNumber, percent, relative } fr
 import type { RaiseWithCreator } from "@/services/types";
 import type { Fulfilment, RaiseUpdate } from "@/types";
 import { FulfilmentTracker } from "./fulfilment-tracker";
+import { PayoutTracker } from "./payout-tracker";
+import { ProofForm } from "./proof-form";
+import { usePayout } from "../payout";
+import { COMMONPLACE_FULFILMENT, PROOF_DEADLINE_DAYS } from "@/config/fulfilment";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 
 const updateSchema = z.object({
@@ -70,6 +74,8 @@ export function RaiseManager({ raise }: { raise: RaiseWithCreator }) {
           ],
         }
       : raise.fulfilment;
+  const payout = usePayout(raise);
+  const needsProof = ["awaiting_proof", "overdue", "flagged"].includes(payout.stage);
   const estFees = calculateFees(raise.raised / Math.max(1, raise.contributors), false).processing * raise.contributors;
 
   const {
@@ -119,7 +125,7 @@ export function RaiseManager({ raise }: { raise: RaiseWithCreator }) {
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="contributors">Contributors</TabsTrigger>
           <TabsTrigger value="updates">Updates</TabsTrigger>
-          <TabsTrigger value="fulfilment">Fulfilment</TabsTrigger>
+          <TabsTrigger value="fulfilment">{COMMONPLACE_FULFILMENT ? "Fulfilment" : "Payout & proof"}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="space-y-4">
@@ -331,50 +337,81 @@ export function RaiseManager({ raise }: { raise: RaiseWithCreator }) {
 
         <TabsContent value="fulfilment" className="space-y-4">
           <DemoBanner>
-            Commonplace assigns a verified vendor, pays them directly and tracks delivery. You confirm receipt —
-            collected funds are never paid out to you. Vendor assignment and payments are simulated.
+            {COMMONPLACE_FULFILMENT
+              ? "Commonplace assigns a verified vendor, pays them directly and tracks delivery. You confirm receipt — collected funds are never paid out to you. Vendor assignment and payments are simulated."
+              : `When your Raise is funded, the money (minus fees) is paid out to your payout account. You must post proof — a receipt or photo of what you bought — within ${PROOF_DEADLINE_DAYS} days. Payments and payouts are simulated.`}
           </DemoBanner>
           <div className="grid gap-4 md:grid-cols-3">
             <MetricCard label="Collected" value={formatMoney(raise.raised, raise.currency)} icon={<Wallet />} />
             <MetricCard label="Est. processing fees" value={formatMoney(estFees, raise.currency)} icon={<Info />} />
             <MetricCard
               tone="lime"
-              label="Available for procurement (est.)"
+              label={COMMONPLACE_FULFILMENT ? "Available for procurement (est.)" : "Paid out to you (est.)"}
               value={formatMoney(raise.raised - estFees, raise.currency)}
               icon={<PackageCheck />}
             />
           </div>
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-            <Card className="p-6">
-              <h2 className="font-sans text-base font-semibold tracking-normal">Fulfilment progress</h2>
-              {fulfilment ? (
-                <FulfilmentTracker className="mt-5" fulfilment={fulfilment} />
-              ) : (
-                <p className="mt-3 text-sm text-muted-foreground">
-                  {raise.status === "active"
-                    ? `Fulfilment starts once the target is reached${raise.fundingModel === "flexible" ? " or the approved partial outcome applies at the deadline" : ""}.`
-                    : raise.status === "pending"
-                      ? "Your Raise is in review. Specs and substitutions are confirmed at approval."
-                      : "No fulfilment for this Raise."}
-                </p>
-              )}
-              {fulfilment?.stage === "delivered" && !confirmed && (
-                <div className="mt-5 flex flex-wrap items-center gap-3 rounded-2xl bg-success-soft p-4">
-                  <p className="flex-1 text-sm">
-                    The vendor marked your items delivered. Confirm once you&apos;ve received everything.
+            {COMMONPLACE_FULFILMENT ? (
+              <Card className="p-6">
+                <h2 className="font-sans text-base font-semibold tracking-normal">Fulfilment progress</h2>
+                {fulfilment ? (
+                  <FulfilmentTracker className="mt-5" fulfilment={fulfilment} />
+                ) : (
+                  <p className="mt-3 text-sm text-muted-foreground">
+                    {raise.status === "active"
+                      ? `Fulfilment starts once the target is reached${raise.fundingModel === "flexible" ? " or the approved partial outcome applies at the deadline" : ""}.`
+                      : raise.status === "pending"
+                        ? "Your Raise is in review. Specs and substitutions are confirmed at approval."
+                        : "No fulfilment for this Raise."}
                   </p>
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      setConfirmed(true);
-                      toast.success("Receipt confirmed — supporters notified (simulated)");
-                    }}
-                  >
-                    <Check /> Confirm receipt
-                  </Button>
-                </div>
-              )}
-            </Card>
+                )}
+                {fulfilment?.stage === "delivered" && !confirmed && (
+                  <div className="mt-5 flex flex-wrap items-center gap-3 rounded-2xl bg-success-soft p-4">
+                    <p className="flex-1 text-sm">
+                      The vendor marked your items delivered. Confirm once you&apos;ve received everything.
+                    </p>
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        setConfirmed(true);
+                        toast.success("Receipt confirmed — supporters notified (simulated)");
+                      }}
+                    >
+                      <Check /> Confirm receipt
+                    </Button>
+                  </div>
+                )}
+              </Card>
+            ) : (
+              <Card className="space-y-5 p-6">
+                {payout.stage === "collecting" ? (
+                  <div>
+                    <h2 className="font-sans text-base font-semibold tracking-normal">Payout & proof</h2>
+                    <p className="mt-3 text-sm text-muted-foreground">
+                      {raise.status === "pending"
+                        ? "Your Raise is in review. The need is confirmed at approval."
+                        : raise.status === "active"
+                          ? `Funds are paid out once the target is reached${raise.fundingModel === "flexible" ? " or at the deadline (flexible)" : ""}. Then you have ${PROOF_DEADLINE_DAYS} days to post proof of purchase.`
+                          : "No payout for this Raise."}
+                    </p>
+                  </div>
+                ) : (
+                  <PayoutTracker raise={raise} audience="creator" className="border-0 p-0" />
+                )}
+                {needsProof && (
+                  <div className="rounded-2xl border p-4 sm:p-5">
+                    <h3 className="font-sans text-sm font-semibold tracking-normal">
+                      {payout.stage === "flagged" ? "Post new proof" : "Post proof of purchase"}
+                    </h3>
+                    <p className="mt-1 mb-4 text-xs text-muted-foreground">
+                      Shown publicly on your Raise so supporters can see what their money bought.
+                    </p>
+                    <ProofForm raiseId={raise.id} />
+                  </div>
+                )}
+              </Card>
+            )}
             <Card className="space-y-4 p-6">
               <div>
                 <h2 className="font-sans text-sm font-semibold tracking-normal">Need (confirmed at approval)</h2>

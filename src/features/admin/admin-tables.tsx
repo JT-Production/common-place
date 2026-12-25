@@ -113,7 +113,7 @@ export function AdminRaisesTable() {
                   {r.status === "active" && (
                     <DropdownMenuItem
                       onSelect={() => {
-                        act(r.id, "cancelled", "Cancelled Raise before procurement — refunds started", r.title);
+                        act(r.id, "cancelled", "Cancelled Raise before payout — refunds started", r.title);
                         toast("Raise cancelled — contributors will be refunded (simulated)");
                       }}
                     >

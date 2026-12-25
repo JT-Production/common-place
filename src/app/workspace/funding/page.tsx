@@ -1,5 +1,6 @@
 "use client";
 import { Info } from "lucide-react";
+import { COMMONPLACE_FULFILMENT } from "@/config/fulfilment";
 import { PageHeader } from "@/components/shared/headers";
 import { MetricCard } from "@/components/shared/metric-card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -122,7 +123,10 @@ export default function WorkspaceFunding() {
       <p className="flex items-start gap-2 text-xs text-muted-foreground">
         <Info className="mt-0.5 size-3.5 shrink-0" />
         Award payments to recipients happen outside Commonplace in this phase. Commitments are calculated, not
-        transacted. Raise contributions are separate and are fulfilled by Commonplace&apos;s vendor process.
+        transacted. Raise contributions are separate{" "}
+        {COMMONPLACE_FULFILMENT
+          ? "and are fulfilled by Commonplace's vendor process."
+          : "and are paid out to the creator, who posts proof of purchase."}
       </p>
     </div>
   );

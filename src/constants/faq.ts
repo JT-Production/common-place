@@ -1,3 +1,4 @@
+import { COMMONPLACE_FULFILMENT, PROOF_DEADLINE_DAYS } from "@/config/fulfilment";
 export const faqs: { topic: string; q: string; a: string }[] = [
   {
     topic: "Getting started",
@@ -49,16 +50,36 @@ export const faqs: { topic: string; q: string; a: string }[] = [
     q: "What happens if a Raise doesn't reach its target?",
     a: "Most Raises use a fixed target: if it isn't reached by the deadline, contributions are refunded. A Raise can use flexible funding only if it discloses — and Commonplace approves — what a partial amount still achieves.",
   },
-  {
-    topic: "Fulfilment",
-    q: "Does the recipient get the money?",
-    a: "No. For goods and services, Commonplace assigns a verified vendor, pays them directly, and tracks delivery until the recipient confirms receipt. Recipients don't choose the vendor.",
-  },
-  {
-    topic: "Fulfilment",
-    q: "When are contributions refunded?",
-    a: "When a fixed target is missed, when a Raise is cancelled before items are ordered, or when fulfilment becomes impossible. Refund processing times haven't been decided yet.",
-  },
+  ...(COMMONPLACE_FULFILMENT
+    ? [
+        {
+          topic: "Fulfilment",
+          q: "Does the recipient get the money?",
+          a: "No. For goods and services, Commonplace assigns a verified vendor, pays them directly, and tracks delivery until the recipient confirms receipt. Recipients don't choose the vendor.",
+        },
+        {
+          topic: "Fulfilment",
+          q: "When are contributions refunded?",
+          a: "When a fixed target is missed, when a Raise is cancelled before items are ordered, or when fulfilment becomes impossible. Refund processing times haven't been decided yet.",
+        },
+      ]
+    : [
+        {
+          topic: "Payouts & proof",
+          q: "Does the creator get the money?",
+          a: `Yes. When a Raise is funded, the money (minus fees) is paid out to the creator's payout account. The creator must then post proof of purchase — a receipt or photo — within ${PROOF_DEADLINE_DAYS} days, shown publicly on the Raise.`,
+        },
+        {
+          topic: "Payouts & proof",
+          q: "What if a creator doesn't post proof?",
+          a: "Commonplace follows up. Raises with missing or mismatched proof are flagged and investigated, and the creator's account can be restricted.",
+        },
+        {
+          topic: "Payouts & proof",
+          q: "When are contributions refunded?",
+          a: "When a fixed target is missed or a Raise is cancelled before payout. Refund processing times haven't been decided yet.",
+        },
+      ]),
   {
     topic: "Opportunities",
     q: "How do grants and sponsorships work?",

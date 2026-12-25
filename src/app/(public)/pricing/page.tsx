@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { COMMONPLACE_FULFILMENT } from "@/config/fulfilment";
 import { Check, Info } from "lucide-react";
 import { Container } from "@/components/shared/headers";
 import { Button } from "@/components/ui/button";
@@ -97,7 +98,9 @@ export default function PricingPage() {
                   <dd>{formatMoney(f.platform, "USD", { cents: true })}</dd>
                 </div>
                 <div className="flex justify-between border-t pt-2">
-                  <dt className="text-muted-foreground">Goes to fulfilment</dt>
+                  <dt className="text-muted-foreground">
+                    {COMMONPLACE_FULFILMENT ? "Goes to fulfilment" : "Paid out to creator"}
+                  </dt>
                   <dd className="font-semibold">{formatMoney(f.creatorReceives, "USD", { cents: true })}</dd>
                 </div>
               </dl>

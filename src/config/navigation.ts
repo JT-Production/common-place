@@ -1,3 +1,5 @@
+import { COMMONPLACE_FULFILMENT } from "@/config/fulfilment";
+
 /** Marketing navbar (landing + info pages). Points into the social product. */
 export const publicNav = [
   { label: "Feed", href: "/feed" },
@@ -47,8 +49,13 @@ export const adminNav = [
   { label: "Overview", href: "/admin", icon: "LayoutGrid", group: "Console" },
   { label: "Raise reviews", href: "/admin/raises", icon: "ClipboardCheck", group: "Console" },
   { label: "Extensions", href: "/admin/extensions", icon: "CalendarClock", group: "Console" },
-  { label: "Fulfilment", href: "/admin/fulfilment", icon: "Truck", group: "Console" },
-  { label: "Vendors", href: "/admin/vendors", icon: "Store", group: "Console" },
+  // MVP: creators are paid out and post proof; the vendor model is switched off (config/fulfilment.ts).
+  ...(COMMONPLACE_FULFILMENT
+    ? ([
+        { label: "Fulfilment", href: "/admin/fulfilment", icon: "Truck", group: "Console" },
+        { label: "Vendors", href: "/admin/vendors", icon: "Store", group: "Console" },
+      ] as const)
+    : ([{ label: "Payouts & proof", href: "/admin/fulfilment", icon: "Receipt", group: "Console" }] as const)),
   { label: "Users", href: "/admin/users", icon: "Users", group: "People" },
   { label: "Institutions", href: "/admin/institutions", icon: "Building2", group: "People" },
   { label: "Opportunities", href: "/admin/opportunities", icon: "Briefcase", group: "People" },

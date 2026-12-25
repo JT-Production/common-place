@@ -115,9 +115,18 @@ Small jobs that make the accounts you have production-ready. Do these before inv
 
 ---
 
-## Phase 5 — Fulfilment & vendors _(~1–2 weeks)_
+## Phase 5 — Payouts & proof of purchase _(MVP, ~1–2 weeks)_
 
-Commonplace pays vendors directly for goods (no cash payouts to creators). Needs vendor records, assignment, procurement and delivery stages, proof of delivery, and vendor payment references. All admin-only, with `audit_logs`.
+**MVP decision:** Commonplace does not buy items for creators. A funded Raise is paid out to the creator (minus fees), and the creator must post proof — a receipt and/or photo — within 14 days. Proof is shown publicly on the Raise; admins accept it or flag the Raise.
+
+1. Payout accounts verified by the payment provider (e.g. Paystack subaccounts/transfer recipients) — never stored by us.
+2. Payout on funding (or at the deadline for flexible Raises), recorded with the provider's transfer reference.
+3. `raise_proofs` table + a private-upload/public-read storage bucket; proof due date = payout + 14 days.
+4. Admin queue: review, accept, flag (reason shown to creator), remind overdue; repeat or serious cases go to enforcement (Phase 7). All in `audit_logs`.
+
+The UI for this is built on sample data (`COMMONPLACE_FULFILMENT = false` in `src/config/fulfilment.ts`).
+
+_Later (switched off):_ the original vendor model — Commonplace assigns a partner vendor, pays them directly and tracks delivery. Its UI is kept behind the same flag.
 
 ---
 
@@ -158,7 +167,7 @@ Phase 1  Opportunities Feed backend ← next feature
 Phase 2  Profiles & social
 Phase 3  Raises
 Phase 4  Payments                   ← needs business/legal setup started early
-Phase 5  Fulfilment & vendors
+Phase 5  Payouts & proof (vendor fulfilment later)
 Phase 6  Institutions & applications
 Phase 7  Trust & safety             ← runs alongside, must be ready before Phase 4 goes live
 Phase 8  Launch readiness

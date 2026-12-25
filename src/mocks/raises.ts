@@ -646,7 +646,7 @@ const funded: Raise[] = [
       {
         id: "u1",
         title: "Funded — thank you!",
-        body: "We hit the target four days early. Commonplace is now arranging delivery.",
+        body: "We hit the target four days early. Funds are paid out — ordering the lamps now, receipts to follow.",
         date: "2026-11-11",
       },
     ],

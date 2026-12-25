@@ -103,7 +103,7 @@ export const tickets: SupportTicket[] = [
       },
       {
         from: "support",
-        body: "Thanks Tobi — no. Once the Raise is fully funded, Commonplace assigns a partner vendor and pays them directly against the spec approved at review. You'll confirm when the books arrive.",
+        body: "Thanks Tobi — yes. Once the Raise is funded, the money (minus fees) is paid out to you. Pay the printer, then post the receipt or a photo of the books on your Raise within 14 days.",
         date: "2026-11-28T14:20:00Z",
       },
     ],

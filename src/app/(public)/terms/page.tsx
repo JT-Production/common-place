@@ -1,4 +1,5 @@
 import { ContentPage } from "@/components/shared/content-page";
+import { COMMONPLACE_FULFILMENT, PROOF_DEADLINE_DAYS } from "@/config/fulfilment";
 export const metadata = { title: "Terms" };
 export default function TermsPage() {
   return (
@@ -20,16 +21,31 @@ export default function TermsPage() {
       <h2>4. Contributions</h2>
       <p>
         Contributions are not investments and don&apos;t confer ownership or financial return. Contributions are
-        refunded if a fixed target is missed, a Raise is cancelled before procurement, or fulfilment becomes impossible.
+        refunded if a fixed target is missed, a Raise is cancelled before{" "}
+        {COMMONPLACE_FULFILMENT ? "procurement, or fulfilment becomes impossible." : "payout."}
       </p>
       <h2>5. Fees</h2>
       <p>Any platform or processing fees and who pays them.</p>
-      <h2>6. Fulfilment</h2>
-      <p>
-        Commonplace procures funded items and services from partner vendors and pays them directly. Recipients
-        don&apos;t receive collected funds or choose vendors. Delivery and confirmation responsibilities will be defined
-        here.
-      </p>
+      {COMMONPLACE_FULFILMENT ? (
+        <>
+          <h2>6. Fulfilment</h2>
+          <p>
+            Commonplace procures funded items and services from partner vendors and pays them directly. Recipients
+            don&apos;t receive collected funds or choose vendors. Delivery and confirmation responsibilities will be
+            defined here.
+          </p>
+        </>
+      ) : (
+        <>
+          <h2>6. Payouts &amp; proof of purchase</h2>
+          <p>
+            Funds from a funded Raise, minus fees, are paid out to the creator&apos;s verified payout account. The
+            creator must spend them on the approved need and post proof of purchase — a receipt or photo — within{" "}
+            {PROOF_DEADLINE_DAYS} days. Missing or mismatched proof may lead to investigation, restrictions or
+            suspension under the enforcement policy.
+          </p>
+        </>
+      )}
       <h2>6a. Opportunities</h2>
       <p>
         Rules for institutions publishing grants and sponsorships, and for applicants. Institutions decide on

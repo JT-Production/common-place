@@ -13,6 +13,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { useUnreadCount } from "@/features/notifications/use-notifications";
 import { Button } from "@/components/ui/button";
 import { PermissionDenied } from "@/components/shared/states";
+import { COMMONPLACE_FULFILMENT } from "@/config/fulfilment";
 import { raises } from "@/mocks/raises";
 import { reports } from "@/mocks/admin";
 import { DEMO_MODE } from "@/config/demo";
@@ -38,6 +39,11 @@ const pendingReviews = raises.filter((r) => r.status === "pending").length || un
 const openReports = reports.filter((r) => r.status === "open" || r.status === "investigating").length || undefined;
 const pendingExtensions = raises.filter((r) => r.extensionRequest?.status === "pending").length || undefined;
 const awaitingVendor = raises.filter((r) => r.fulfilment?.stage === "vendor_assignment").length || undefined;
+/** MVP: funded Raises whose proof hasn't been accepted yet (awaiting, posted or overdue). */
+const proofsToReview =
+  raises.filter(
+    (r) => r.fulfilment && !["awaiting_target", "fulfilled", "refunding", "refunded"].includes(r.fulfilment.stage),
+  ).length || undefined;
 
 function groupsFor(variant: ShellVariant, user: User | null): NavGroup[] {
   if (variant === "admin" && user?.role === "admin") {
@@ -162,7 +168,7 @@ export function AppShell({ children, variant = "app" }: { children: React.ReactN
     "/admin/raises": pendingReviews,
     "/admin/reports": openReports,
     "/admin/extensions": pendingExtensions,
-    "/admin/fulfilment": awaitingVendor,
+    "/admin/fulfilment": COMMONPLACE_FULFILMENT ? awaitingVendor : proofsToReview,
     "/workspace/applications": newApplications,
   };
 

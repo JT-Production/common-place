@@ -90,6 +90,12 @@ const generic: Record<string, "success" | "warning" | "info" | "neutral" | "dang
   probation: "warning",
   duplicate: "neutral",
   actioned: "success",
+  // MVP payouts & proof
+  awaiting_proof: "info",
+  proof_posted: "warning",
+  proof_accepted: "success",
+  overdue: "danger",
+  flagged: "danger",
 };
 export function StatusPill({ value }: { value: string }) {
   return (

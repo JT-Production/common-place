@@ -45,7 +45,7 @@ export function TicketForm() {
           <option value="">Select…</option>
           <option>Raises</option>
           <option>Contributions</option>
-          <option>Fulfilment &amp; delivery</option>
+          <option>Payouts &amp; proof of purchase</option>
           <option>Account & verification</option>
           <option>Report a user</option>
           <option>Other</option>
