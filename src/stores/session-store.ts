@@ -170,7 +170,19 @@ export const useSession = create<SessionState>()(
           const { email: _email, ...rest } = patch; // eslint-disable-line @typescript-eslint/no-unused-vars
           patch = rest;
         }
-        set((s) => (s.user ? { user: { ...s.user, ...patch } } : s));
+        // Merge `profile` rather than replacing it: a partial save (e.g. only the portfolio) must not drop
+        // skills, socials or privacy — and on Supabase the next save would write that loss to the database.
+        set((s) =>
+          s.user
+            ? {
+                user: {
+                  ...s.user,
+                  ...patch,
+                  ...(patch.profile ? { profile: { ...s.user.profile, ...patch.profile } } : {}),
+                },
+              }
+            : s,
+        );
         return null;
       },
     }),

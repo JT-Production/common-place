@@ -17,6 +17,7 @@ import { SmartImage } from "@/components/shared/smart-image";
 import { useSession } from "@/stores/session-store";
 import { categories } from "@/mocks/categories";
 import { profileForUser, socialLabels } from "@/lib/people";
+import { PortfolioEditor } from "./portfolio-editor";
 import type { Creator, SocialLink, SocialPlatform } from "@/types";
 
 const schema = z.object({
@@ -193,6 +194,8 @@ export function ProfileEdit() {
           </div>
         </div>
       </section>
+
+      <PortfolioEditor />
 
       <section className="rounded-[28px] border bg-card p-5 sm:p-8">
         <h2 className="font-sans text-base font-semibold tracking-normal">Skills & interests</h2>

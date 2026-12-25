@@ -114,7 +114,7 @@ export function toPost(r: PostRow, viewer?: { liked: Set<string>; reposted: Set<
   };
 }
 
-const POST_SELECT = `*, author:profiles(${AUTHOR})`;
+const POST_SELECT = `*, author:profiles!author_id(${AUTHOR})`;
 
 export type PostRowList = PostRow[];
 
@@ -193,7 +193,7 @@ export async function uploadPostImage(sb: SupabaseClient, uid: string, file: Fil
 export async function fetchComments(sb: SupabaseClient, postId: string): Promise<PostComment[]> {
   const { data, error } = await sb
     .from("post_comments")
-    .select(`*, author:profiles(${AUTHOR})`)
+    .select(`*, author:profiles!author_id(${AUTHOR})`)
     .eq("post_id", postId)
     .order("created_at")
     .limit(500);

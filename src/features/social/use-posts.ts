@@ -61,7 +61,7 @@ export function useAuthorPosts(authorId: string | undefined, enabled = true) {
     queryFn: async () => mapRows(await social.fetchPosts(getSupabase()!, { authorId, limit: 50 })),
     enabled: BACKEND && !!authorId && enabled,
   });
-  return { posts: useMapped(q.data), ready: q.isFetched };
+  return { posts: useMapped(q.data), ready: q.isFetched, error: q.error ? (q.error as Error).message : null };
 }
 
 /** Bookmarked posts, in bookmark order (BACKEND). */

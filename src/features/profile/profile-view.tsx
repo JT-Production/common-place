@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { Award, Briefcase, CalendarDays, Flag, Lock, MapPin, Pencil, Sparkles } from "lucide-react";
+import { Award, Briefcase, CalendarDays, ExternalLink, Flag, Lock, MapPin, Pencil, Plus, Sparkles } from "lucide-react";
 import { SmartImage } from "@/components/shared/smart-image";
 import { VerifiedBadge } from "@/components/shared/creator-avatar";
 import { RaiseCard } from "@/components/shared/raise-card";
@@ -163,7 +163,9 @@ export function ProfileView({ creator, isOwner = false }: { creator: Creator; is
           </div>
 
           <TabsContent value="posts" className="space-y-4">
-            {postList.length === 0 ? (
+            {live && livePosts.error ? (
+              <EmptyState title="Couldn't load posts" description={livePosts.error} />
+            ) : postList.length === 0 ? (
               <EmptyState
                 title="No posts yet"
                 description={isOwner ? "Share your first post from the feed." : `${creator.name} hasn't posted yet.`}
@@ -184,30 +186,71 @@ export function ProfileView({ creator, isOwner = false }: { creator: Creator; is
             {portfolio.length === 0 ? (
               <EmptyState
                 title="No portfolio work yet"
-                description={isOwner ? "Add featured work from Edit profile." : "Nothing featured yet."}
+                description={
+                  isOwner ? "Show projects, photos, films or designs you're proud of." : "Nothing featured yet."
+                }
+                action={
+                  isOwner && (
+                    <Button asChild variant="lime">
+                      <Link href="/profile/edit#work">
+                        <Plus /> Add work
+                      </Link>
+                    </Button>
+                  )
+                }
               />
             ) : (
-              <ul className="grid gap-4 sm:grid-cols-2">
-                {portfolio.map((w) => (
-                  <li key={w.id} className="overflow-hidden rounded-3xl border bg-card">
-                    <div className="relative aspect-[4/3] bg-secondary">
-                      <SmartImage src={w.cover} alt="" fill sizes="(max-width:640px) 100vw, 400px" />
-                      {w.featured && (
-                        <span className="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-lavender px-2.5 py-1 text-[11px] font-semibold text-[#141414]">
-                          <Sparkles className="size-3" /> Featured
-                        </span>
-                      )}
-                    </div>
-                    <div className="p-4">
-                      <p className="text-xs text-muted-foreground capitalize">
-                        {w.kind} · {w.year}
-                      </p>
-                      <h3 className="mt-0.5 font-sans text-[15px] font-semibold tracking-normal">{w.title}</h3>
-                      <p className="mt-1 text-sm text-muted-foreground">{w.description}</p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+              <>
+                {isOwner && (
+                  <div className="mb-4 flex justify-end">
+                    <Button asChild variant="outline" size="sm">
+                      <Link href="/profile/edit#work">
+                        <Plus /> Add or edit work
+                      </Link>
+                    </Button>
+                  </div>
+                )}
+                <ul className="grid gap-4 sm:grid-cols-2">
+                  {portfolio.map((w) => (
+                    <li key={w.id} className="overflow-hidden rounded-3xl border bg-card">
+                      <div className="relative aspect-[4/3] bg-secondary">
+                        {w.cover && (
+                          <SmartImage
+                            src={w.cover}
+                            alt=""
+                            fill
+                            sizes="(max-width:640px) 100vw, 400px"
+                            className="object-cover"
+                          />
+                        )}
+                        {!w.cover && <div className="absolute inset-0 bg-gradient-to-br from-sky to-lime-soft" />}
+                        {w.featured && (
+                          <span className="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-lavender px-2.5 py-1 text-[11px] font-semibold text-[#141414]">
+                            <Sparkles className="size-3" /> Featured
+                          </span>
+                        )}
+                      </div>
+                      <div className="p-4">
+                        <p className="text-xs text-muted-foreground capitalize">
+                          {w.kind} · {w.year}
+                        </p>
+                        <h3 className="mt-0.5 font-sans text-[15px] font-semibold tracking-normal">{w.title}</h3>
+                        {w.description && <p className="mt-1 text-sm text-muted-foreground">{w.description}</p>}
+                        {w.link && (
+                          <a
+                            href={w.link}
+                            target="_blank"
+                            rel="noopener noreferrer nofollow ugc"
+                            className="mt-2 inline-flex items-center gap-1 text-sm font-medium underline-offset-4 hover:underline"
+                          >
+                            View project <ExternalLink className="size-3.5" />
+                          </a>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </>
             )}
           </TabsContent>
 
