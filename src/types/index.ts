@@ -59,6 +59,8 @@ export type PortfolioItem = {
   year: number;
   link?: string;
   featured?: boolean;
+  /** When it was added to Commonplace (orders the Home → Work feed). Older items fall back to `year`. */
+  createdAt?: string;
 };
 
 /**

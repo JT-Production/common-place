@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Award, Briefcase, CalendarDays, ExternalLink, Flag, Lock, MapPin, Pencil, Plus, Sparkles } from "lucide-react";
 import { SmartImage } from "@/components/shared/smart-image";
 import { VerifiedBadge } from "@/components/shared/creator-avatar";
@@ -31,11 +31,20 @@ import { useAuthorPosts } from "@/features/social/use-posts";
 import { useSaved } from "@/stores/saved-store";
 import { Icon } from "@/components/shared/icon";
 
+const noopSubscribe = () => () => {};
 /** Behance-style public profile (PD §2): identity, portfolio, posts, Raises and recognition. */
 export function ProfileView({ creator, isOwner = false }: { creator: Creator; isOwner?: boolean }) {
   const hydrated = useHydrated();
   const localPosts = useSocial((s) => s.localPosts);
-  const [tab, setTab] = useState("posts");
+  // `?tab=work` (from Home → Work) opens on that tab. Read via useSyncExternalStore so the server render
+  // ("posts") and hydration agree, then the URL value applies.
+  const urlTab = useSyncExternalStore(
+    noopSubscribe,
+    () => new URLSearchParams(window.location.search).get("tab"),
+    () => null,
+  );
+  const [picked, setTab] = useState<string | null>(null);
+  const tab = picked ?? (urlTab === "work" ? "work" : "posts");
   const privacy = creator.privacy ?? {};
 
   // Real accounts: posts and follower counts come from Supabase.

@@ -259,6 +259,24 @@ export async function fetchPeople(sb: SupabaseClient, limit = 60): Promise<Creat
   return (data as PublicProfileRow[]).map(toCreator);
 }
 
+/**
+ * Work feed (Home → Work): portfolio items from every active member, newest first. Portfolios live in
+ * `profiles.details.portfolio`, so this reads profiles that have one. Fine for the MVP; move to a
+ * `portfolio_items` table (with its own created_at index) once there are thousands of members.
+ */
+export async function fetchWorkFeed(sb: SupabaseClient, limit = 200): Promise<Creator[]> {
+  const { data, error } = await sb
+    .from("profiles")
+    .select(PROFILE_SELECT)
+    .eq("status", "active")
+    .not("username", "is", null)
+    .not("details->portfolio", "is", null)
+    .order("updated_at", { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return (data as PublicProfileRow[]).map(toCreator);
+}
+
 /* ───────────── Notifications ───────────── */
 
 type NotificationRow = {

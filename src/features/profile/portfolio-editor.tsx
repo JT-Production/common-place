@@ -150,6 +150,7 @@ export function PortfolioEditor() {
       cover: draft.cover,
       featured: draft.featured,
       ...(link ? { link } : {}),
+      createdAt: (draft.id && items.find((w) => w.id === draft.id)?.createdAt) || new Date().toISOString(),
     };
     const next = draft.id ? items.map((w) => (w.id === draft.id ? item : w)) : [item, ...items];
     setBusy("save");
