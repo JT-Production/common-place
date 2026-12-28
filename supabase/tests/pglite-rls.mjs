@@ -381,7 +381,12 @@ await expect(
   "anon sees breakdown",
   (r) => r.length === 1,
 );
-await expect("anon", `select name from raise_evidence where raise_id='${rid}'`, "anon can't read evidence", "deny");
+await expect(
+  "anon",
+  `select name from raise_evidence where raise_id='${rid}'`,
+  "anon can't read evidence",
+  (r) => r.length === 0,
+);
 await expect(
   B,
   `select name from raise_evidence where raise_id='${rid}'`,
@@ -520,6 +525,23 @@ await expect(
   `select deadline, original_deadline from raises where id='${rid}'`,
   "deadline moved",
   (r) => String(r[0].original_deadline) === String(dl) && String(r[0].deadline) !== String(dl),
+);
+await expect(
+  "anon",
+  `select status, reason from raise_extensions where raise_id='${rid}'`,
+  "anon sees approved extension",
+  (r) => r.length === 1 && r[0].status === "approved",
+);
+// The embed the Raise page uses must work for signed-out visitors (evidence comes back empty).
+await expect(
+  "anon",
+  `select r.id,
+     (select count(*) from raise_evidence e where e.raise_id = r.id)::int ev,
+     (select count(*) from raise_extensions x where x.raise_id = r.id)::int ext,
+     (select count(*) from raise_media m where m.raise_id = r.id)::int media
+   from raises r where r.id='${rid}'`,
+  "anon page embed (evidence hidden)",
+  (r) => r.length === 1 && r[0].ev === 0 && r[0].ext === 1 && r[0].media === 1,
 );
 await expect(
   B,

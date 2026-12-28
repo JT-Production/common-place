@@ -211,7 +211,9 @@ create policy "Creators manage draft evidence" on public.raise_evidence for all 
   using (public.raise_editable(raise_id)) with check (public.raise_editable(raise_id));
 
 revoke all on public.raise_media, public.raise_breakdown, public.raise_evidence from anon, authenticated;
-grant select on public.raise_media, public.raise_breakdown to anon, authenticated;
+-- anon gets SELECT on evidence too so Raise pages can embed it in one request; RLS returns no rows to anyone
+-- but the creator and admins (there is no anon policy).
+grant select on public.raise_media, public.raise_breakdown, public.raise_evidence to anon, authenticated;
 grant select, insert, update, delete on public.raise_media, public.raise_breakdown, public.raise_evidence to authenticated;
 
 -- ───────────── Saves (follow a Raise; savers get its updates) ─────────────
@@ -335,11 +337,14 @@ create table if not exists public.raise_extensions (
 );
 alter table public.raise_extensions enable row level security;
 drop policy if exists "Creators and admins see extensions" on public.raise_extensions;
-create policy "Creators and admins see extensions" on public.raise_extensions for select to authenticated
-  using (public.owns_raise(raise_id) or public.is_admin());
+-- Pending/declined requests: creator and admins only. Approved ones are public (the Raise page shows the new date
+-- and reason, and supporters were notified).
+create policy "Creators and admins see extensions" on public.raise_extensions for select to anon, authenticated
+  using (public.owns_raise(raise_id) or public.is_admin()
+         or (status = 'approved' and public.raise_visible(raise_id)));
 -- Requests and decisions go through the functions below.
 revoke all on public.raise_extensions from anon, authenticated;
-grant select on public.raise_extensions to authenticated;
+grant select on public.raise_extensions to anon, authenticated;
 
 -- ───────────── Notifications for Raises ─────────────
 alter table public.notifications drop constraint if exists notifications_kind_check;
