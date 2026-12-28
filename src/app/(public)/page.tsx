@@ -26,14 +26,25 @@ import { VerifiedBadge } from "@/components/shared/creator-avatar";
 import { categories } from "@/mocks/categories";
 import { creators } from "@/mocks/creators";
 import { raisesService, queryRaises } from "@/services/raises.service";
+import { BACKEND } from "@/config/backend";
+import { getPublicSupabase } from "@/lib/backend/raises-server";
+import { fetchFeaturedRaises, fetchRaises } from "@/lib/backend/raises";
 import { formatMoney, percent } from "@/lib/formatters";
 import { Progress } from "@/components/ui/progress";
 
-export default function HomePage() {
-  const featured = raisesService.featured();
+/** Real-DB mode: refresh the Raise sections at most once a minute. */
+export const revalidate = 60;
+
+export default async function HomePage() {
+  const sb = BACKEND ? getPublicSupabase() : null;
+  const featured = sb ? await fetchFeaturedRaises(sb, 3).catch(() => []) : raisesService.featured();
   const [hero, ...rest] = featured;
-  const newest = queryRaises({ sort: "newest", pageSize: 6 }).items;
-  const spotlight = raisesService.byCreator("c7")[0];
+  const newest = sb
+    ? await fetchRaises(sb, { sort: "newest", pageSize: 6 })
+        .then((p) => p.items)
+        .catch(() => [])
+    : queryRaises({ sort: "newest", pageSize: 6 }).items;
+  const spotlight = sb ? featured[0] : raisesService.byCreator("c7")[0];
 
   return (
     <>
@@ -143,26 +154,30 @@ export default function HomePage() {
         </Container>
       </section>
 
-      {/* FEATURED */}
-      <Container className="py-10">
-        <SectionHeader
-          title="Featured Raises"
-          description="Hand-picked projects with clear plans and regular updates."
-          href="/raises"
-        />
-        <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
-          {hero && <FeaturedRaiseCard raise={hero} className="lg:min-h-[560px]" />}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
-            {rest.slice(0, 2).map((r) => (
-              <RaiseCard
-                key={r.id}
-                raise={r}
-                className="lg:flex-row lg:[&>div:first-child]:aspect-auto lg:[&>div:first-child]:w-[44%] lg:[&>div:first-child]:shrink-0"
-              />
-            ))}
-          </div>
-        </div>
-      </Container>
+      {featured.length > 0 && (
+        <>
+          {/* FEATURED */}
+          <Container className="py-10">
+            <SectionHeader
+              title="Featured Raises"
+              description="Hand-picked projects with clear plans and regular updates."
+              href="/raises"
+            />
+            <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
+              {hero && <FeaturedRaiseCard raise={hero} className="lg:min-h-[560px]" />}
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
+                {rest.slice(0, 2).map((r) => (
+                  <RaiseCard
+                    key={r.id}
+                    raise={r}
+                    className="lg:flex-row lg:[&>div:first-child]:aspect-auto lg:[&>div:first-child]:w-[44%] lg:[&>div:first-child]:shrink-0"
+                  />
+                ))}
+              </div>
+            </div>
+          </Container>
+        </>
+      )}
 
       {/* CATEGORIES */}
       <Container className="py-14">
@@ -318,15 +333,19 @@ export default function HomePage() {
         </div>
       </Container>
 
-      {/* RECENT */}
-      <Container className="py-14">
-        <SectionHeader
-          title="Recently launched"
-          description="New Raises across categories."
-          href="/raises?sort=newest"
-        />
-        <RaiseGrid raises={newest} />
-      </Container>
+      {newest.length > 0 && (
+        <>
+          {/* RECENT */}
+          <Container className="py-14">
+            <SectionHeader
+              title="Recently launched"
+              description="New Raises across categories."
+              href="/raises?sort=newest"
+            />
+            <RaiseGrid raises={newest} />
+          </Container>
+        </>
+      )}
 
       {/* CTA */}
       <Container className="py-10">

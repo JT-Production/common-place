@@ -88,7 +88,7 @@ Small jobs that make the accounts you have production-ready. Do these before inv
 
 ---
 
-## Phase 3 — Raises _(~2–3 weeks)_
+## Phase 3 — Raises _(~2–3 weeks)_ ✅ code done — run `0005_raises.sql` (see `docs/phase-3-setup.md`)
 
 1. Tables: `raises`, media, breakdown, evidence, updates and extensions, with the statuses from `docs/backend-integration.md`.
 2. Create Raise wizard saves drafts server-side; media and evidence go to Storage via signed upload URLs.
@@ -96,7 +96,7 @@ Small jobs that make the accounts you have production-ready. Do these before inv
 4. Raise pages, explore and leaderboard read from the database. Totals are always **derived from successful contributions**, never sent by the browser.
 5. Raise updates and deadline-extension requests.
 
-- _Decide:_ the open PRD questions in `docs/decisions.md` — fees, whether ID verification is required to publish, and extension rules.
+- _Decided (see `docs/decisions.md`):_ ID verification before payout (not to publish); one extension of up to 7 days, admin-approved, supporters notified; USD only; approved Raises go live with "Contributions opening soon" until Phase 4. _Still open:_ fees.
 
 ---
 

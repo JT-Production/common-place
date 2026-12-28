@@ -10,7 +10,7 @@ type SavedState = {
   toggleFollow: (creatorId: string) => boolean;
 };
 
-/** Saved Raises (local until Phase 3) + followed people (synced to `follows` when BACKEND is on). */
+/** Saved Raises (synced to `raise_saves`) + followed people (synced to `follows`) when BACKEND is on. */
 export const useSaved = create<SavedState>()(
   persist(
     (set, get) => ({
@@ -18,7 +18,10 @@ export const useSaved = create<SavedState>()(
       following: ["c3", "c4", "c1"],
       toggle: (id) => {
         const on = !get().ids.includes(id);
-        set({ ids: on ? [...get().ids, id] : get().ids.filter((x) => x !== id) });
+        const flip = (want: boolean) =>
+          set({ ids: want ? [...new Set([...get().ids, id])] : get().ids.filter((x) => x !== id) });
+        flip(on);
+        persistToggle("saveRaise", id, on, () => flip(!on));
         return on;
       },
       toggleFollow: (cid) => {

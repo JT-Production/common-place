@@ -19,6 +19,8 @@ import { raises } from "@/mocks/raises";
 import { getSupporter } from "@/mocks/supporters";
 import { getBadge } from "@/mocks/badges";
 import { raisesService } from "@/services/raises.service";
+import { useCreatorRaises } from "@/features/raises/use-raises";
+import type { RaiseWithCreator } from "@/services/types";
 import { useSocial } from "@/stores/social-store";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { formatDate, formatMoney, formatNumber } from "@/lib/formatters";
@@ -51,6 +53,8 @@ export function ProfileView({ creator, isOwner = false }: { creator: Creator; is
   const live = BACKEND && isUuid(creator.id);
   const livePosts = useAuthorPosts(creator.id, live);
   const counts = useLiveCounts(creator.id, live);
+  // Phase 3: real members' Raises come from the database (owners also see their in-review ones).
+  const liveRaises = useCreatorRaises(live ? creator.id : undefined, isOwner).raises;
   const followingNow = useSaved((s) => s.following.includes(creator.id)) && hydrated;
 
   const own = hydrated ? localPosts.filter((p) => p.author.type === "person" && p.author.id === creator.id) : [];
@@ -62,10 +66,10 @@ export function ProfileView({ creator, isOwner = false }: { creator: Creator; is
   const followers = live && counts ? counts.followersExcludingMe + (followingNow ? 1 : 0) : creator.followers;
   const followingCount = live && counts ? counts.following : (creator.following ?? 0);
 
-  const theirRaises = raises.filter(
-    (r) => r.creatorId === creator.id && r.status !== "draft" && r.status !== "rejected",
-  );
-  const visibleRaises = theirRaises.filter((r) => isOwner || r.status !== "pending").map(raisesService.withCreator);
+  const theirRaises: RaiseWithCreator[] = (
+    live ? liveRaises : raises.filter((r) => r.creatorId === creator.id).map(raisesService.withCreator)
+  ).filter((r) => r.status !== "draft" && r.status !== "rejected" && r.status !== "cancelled");
+  const visibleRaises = theirRaises.filter((r) => isOwner || r.status !== "pending");
   const active = visibleRaises.filter((r) => r.status === "active");
   const past = visibleRaises.filter((r) => r.status !== "active" && r.status !== "pending");
   const funded = theirRaises.filter((r) => r.status === "completed");

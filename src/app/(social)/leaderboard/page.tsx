@@ -5,6 +5,8 @@ import { PageHeader } from "@/components/shared/headers";
 import { Icon } from "@/components/shared/icon";
 import { LeaderboardTable } from "@/features/leaderboard/leaderboard-table";
 import { badges } from "@/mocks/badges";
+import { BACKEND } from "@/config/backend";
+import { LiveLeaderboard } from "@/features/leaderboard/live-leaderboard";
 
 export const metadata: Metadata = { title: "Leaderboard" };
 
@@ -17,7 +19,7 @@ export default function LeaderboardPage() {
         description="Recognising people who show up for others — by how many creators they back and how they take part, never by amount."
       />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <LeaderboardTable />
+        {BACKEND ? <LiveLeaderboard /> : <LeaderboardTable />}
         <aside className="space-y-4">
           <section className="rounded-3xl border bg-card p-5">
             <h2 className="font-sans text-sm font-semibold tracking-normal">Badges</h2>

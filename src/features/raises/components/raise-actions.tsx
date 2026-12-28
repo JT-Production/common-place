@@ -168,12 +168,29 @@ export function ContributePanelActions({
   raiseId,
   currency,
   disabled,
+  opening,
 }: {
   raiseId: string;
   currency: CurrencyCode;
   disabled?: boolean;
+  /** Phase 3: the Raise is live but payments aren't switched on yet. */
+  opening?: boolean;
 }) {
   const [amount, setAmount] = useState<number>(25);
+  if (opening)
+    return (
+      <div>
+        <div className="flex gap-2">
+          <Button variant="lime" size="lg" className="flex-1" disabled>
+            Contributions opening soon
+          </Button>
+          <SaveButton raiseId={raiseId} variant="plain" className="size-12 rounded-xl" />
+        </div>
+        <p className="mt-3 text-xs text-muted-foreground">
+          Save this Raise to get its updates — we&apos;ll let you know when you can contribute.
+        </p>
+      </div>
+    );
   return (
     <div>
       <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Quick amount">

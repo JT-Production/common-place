@@ -13,16 +13,23 @@ import { users } from "@/mocks/users";
 import { reports } from "@/mocks/admin";
 import { getCategory } from "@/mocks/categories";
 import { formatDate, formatMoney } from "@/lib/formatters";
+import { BACKEND } from "@/config/backend";
+import { getRaiseByIdServer, getServerSupabase } from "@/lib/backend/raises-server";
+import { fetchRaiseAudit, type LiveRaise } from "@/lib/backend/raises";
+import { EvidenceList, LiveRaiseReviewActions } from "@/features/admin/admin-raises-live";
 
 export const metadata = { title: "Raise review" };
 
 export default async function RaiseReviewPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const raise = await raisesService.getById(id);
+  // Real-DB mode: admins can read every Raise and its private evidence through RLS.
+  const raise = BACKEND ? await getRaiseByIdServer(id) : await raisesService.getById(id);
   if (!raise) notFound();
-  const owner = users.find((u) => u.creatorId === raise.creatorId);
+  const live = BACKEND ? (raise as LiveRaise) : null;
+  const audit = live ? await fetchRaiseAudit(await getServerSupabase(), raise.id) : [];
+  const owner = BACKEND ? undefined : users.find((u) => u.creatorId === raise.creatorId);
   const breakdownTotal = raise.breakdown.reduce((a, b) => a + b.amount, 0);
-  const related = reports.filter((r) => r.targetId === raise.id);
+  const related = BACKEND ? [] : reports.filter((r) => r.targetId === raise.id);
   const checks = [
     { ok: raise.title.length >= 10, t: "Clear, specific title" },
     { ok: raise.story.join(" ").length >= 120, t: "Story explains purpose and plan" },
@@ -30,9 +37,25 @@ export default async function RaiseReviewPage({ params }: { params: Promise<{ id
       ok: breakdownTotal === raise.goal,
       t: `Breakdown matches target (${formatMoney(breakdownTotal, raise.currency)} / ${formatMoney(raise.goal, raise.currency)})`,
     },
-    { ok: owner?.verification === "verified", t: "Creator identity verified" },
+    BACKEND
+      ? {
+          ok: raise.creator.verified,
+          t: raise.creator.verified
+            ? "Creator identity verified"
+            : "Identity not verified yet (required before payout, not to publish)",
+        }
+      : { ok: owner?.verification === "verified", t: "Creator identity verified" },
     { ok: raise.gallery.length > 0, t: "Has media" },
-    { ok: related.length === 0, t: "No open reports" },
+    ...(live ? [{ ok: live.evidenceItems.length > 0, t: `Evidence attached (${live.evidenceItems.length})` }] : []),
+    ...(live
+      ? [
+          {
+            ok: !!raise.deadline && raise.deadline > new Date().toISOString().slice(0, 10),
+            t: `Deadline ${raise.deadline ? formatDate(raise.deadline) : "missing"}`,
+          },
+        ]
+      : []),
+    ...(BACKEND ? [] : [{ ok: related.length === 0, t: "No open reports" }]),
   ];
   return (
     <div className="space-y-6">
@@ -44,7 +67,7 @@ export default async function RaiseReviewPage({ params }: { params: Promise<{ id
       </Link>
       <PageHeader
         title={raise.title}
-        description={`${getCategory(raise.categorySlug)?.name} · submitted ${formatDate(raise.createdAt)}`}
+        description={`${getCategory(raise.categorySlug)?.name ?? "Uncategorised"} · submitted ${formatDate((raise as LiveRaise).submittedAt ?? raise.createdAt)}`}
         actions={
           <Button asChild variant="outline">
             <Link href={`/raises/${raise.slug}`} target="_blank">
@@ -81,13 +104,62 @@ export default async function RaiseReviewPage({ params }: { params: Promise<{ id
               ))}
             </ul>
           </Card>
+          {live && (
+            <Card className="p-6">
+              <h2 className="font-sans text-base font-semibold tracking-normal">Need</h2>
+              <p className="mt-2 text-sm text-muted-foreground">{raise.need.summary || "—"}</p>
+              {raise.need.substitutions && (
+                <p className="mt-2 text-sm">
+                  <span className="text-muted-foreground">Accepted substitutions:</span> {raise.need.substitutions}
+                </p>
+              )}
+              <p className="mt-2 text-sm">
+                <span className="text-muted-foreground">Funding:</span>{" "}
+                {raise.fundingModel === "fixed" ? "Fixed target" : `Flexible — ${raise.flexibleOutcome ?? ""}`} ·{" "}
+                {formatMoney(raise.goal, raise.currency)} · ends {raise.deadline ? formatDate(raise.deadline) : "—"}
+              </p>
+              <h2 className="mt-6 mb-2 font-sans text-base font-semibold tracking-normal">Evidence (private)</h2>
+              <EvidenceList items={live.evidenceItems} />
+            </Card>
+          )}
+          {live && (
+            <Card className="p-6">
+              <h2 className="font-sans text-base font-semibold tracking-normal">Audit trail</h2>
+              {audit.length === 0 ? (
+                <p className="mt-2 text-sm text-muted-foreground">No events yet.</p>
+              ) : (
+                <ol className="mt-3 space-y-2 text-sm">
+                  {audit.map((a) => (
+                    <li key={a.id} className="flex flex-wrap gap-x-2">
+                      <span className="font-medium">{a.action.replace("raise.", "").replace("_", " ")}</span>
+                      <span className="text-muted-foreground">
+                        by {a.actorName} · {formatDate(a.created_at, "d MMM yyyy, HH:mm")}
+                      </span>
+                      {a.reason && <span className="w-full text-muted-foreground">“{a.reason}”</span>}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </Card>
+          )}
         </div>
         <aside className="space-y-4">
           <Card className="p-5">
             <h2 className="mb-3 text-sm font-semibold">Decision</h2>
-            <RaiseReviewActions id={raise.id} title={raise.title} />
+            {BACKEND ? (
+              <LiveRaiseReviewActions id={raise.id} status={raise.status} />
+            ) : (
+              <RaiseReviewActions id={raise.id} title={raise.title} />
+            )}
+            {live?.rejectReason && (
+              <p className="mt-3 rounded-xl bg-secondary p-3 text-xs">
+                <span className="font-medium">Last note to creator:</span> {live.rejectReason}
+              </p>
+            )}
             <p className="mt-4 text-xs text-muted-foreground">
-              Decisions require confirmation and are written to the audit log. Simulated — not persisted.
+              {BACKEND
+                ? "Decisions require confirmation, notify the creator and are written to the audit log."
+                : "Decisions require confirmation and are written to the audit log. Simulated — not persisted."}
             </p>
           </Card>
           <Card className="p-5">

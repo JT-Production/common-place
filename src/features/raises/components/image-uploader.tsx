@@ -17,11 +17,22 @@ const SAMPLES = [
 const MAX = 6;
 
 /**
- * Simulated uploader: local files get an object URL preview + fake progress.
- * Object URLs don't survive reload, so drafts only persist sample/remote URLs.
- * Production: upload to Supabase Storage and store the returned public path.
+ * Raise image uploader.
+ * - Real-DB mode: pass `upload` (shrinks + uploads to the raise-media bucket and returns the object path) and
+ *   `resolve` (path → public URL). Values are Storage paths.
+ * - Demo: local files get an object URL preview + simulated progress; samples are offered.
  */
-export function ImageUploader({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+export function ImageUploader({
+  value,
+  onChange,
+  upload,
+  resolve = (v) => v,
+}: {
+  value: string[];
+  onChange: (v: string[]) => void;
+  upload?: (file: File) => Promise<string>;
+  resolve?: (v: string) => string;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState<{ name: string; progress: number }[]>([]);
   const [drag, setDrag] = useState(false);
@@ -46,6 +57,20 @@ export function ImageUploader({ value, onChange }: { value: string[]; onChange: 
         return true;
       })
       .slice(0, MAX - value.length);
+    if (upload) {
+      list.forEach(async (file) => {
+        setUploading((u) => [...u, { name: file.name, progress: 35 }]);
+        try {
+          const path = await upload(file);
+          onChange([...valueRef.current, path]);
+        } catch (e) {
+          toast.error(`Couldn't upload ${file.name}`, { description: (e as Error).message });
+        } finally {
+          setUploading((u) => u.filter((x) => x.name !== file.name));
+        }
+      });
+      return;
+    }
     list.forEach((file) => {
       setUploading((u) => [...u, { name: file.name, progress: 0 }]);
       let p = 0;
@@ -119,7 +144,7 @@ export function ImageUploader({ value, onChange }: { value: string[]; onChange: 
               {src.startsWith("blob:") ? (
                 <Image src={src} alt={`Upload ${i + 1}`} fill unoptimized className="object-cover" />
               ) : (
-                <SmartImage src={src} alt={`Image ${i + 1}`} fill sizes="200px" />
+                <SmartImage src={resolve(src)} alt={`Image ${i + 1}`} fill sizes="200px" />
               )}
               {i === 0 && (
                 <span className="absolute top-2 left-2 rounded-full bg-lime px-2 py-0.5 text-[10px] font-semibold text-lime-foreground">
@@ -151,24 +176,26 @@ export function ImageUploader({ value, onChange }: { value: string[]; onChange: 
         </ul>
       )}
 
-      <div className="mt-5">
-        <p className="text-xs text-muted-foreground">No photos handy? Use a sample:</p>
-        <div className="mt-2 flex gap-2">
-          {SAMPLES.map((s) => (
-            <Button
-              key={s}
-              type="button"
-              variant="outline"
-              className="relative size-14 overflow-hidden p-0"
-              disabled={value.includes(s) || value.length >= MAX}
-              onClick={() => onChange([...value, s])}
-              aria-label="Add sample image"
-            >
-              <SmartImage src={s} alt="" fill sizes="56px" />
-            </Button>
-          ))}
+      {!upload && (
+        <div className="mt-5">
+          <p className="text-xs text-muted-foreground">No photos handy? Use a sample:</p>
+          <div className="mt-2 flex gap-2">
+            {SAMPLES.map((s) => (
+              <Button
+                key={s}
+                type="button"
+                variant="outline"
+                className="relative size-14 overflow-hidden p-0"
+                disabled={value.includes(s) || value.length >= MAX}
+                onClick={() => onChange([...value, s])}
+                aria-label="Add sample image"
+              >
+                <SmartImage src={s} alt="" fill sizes="56px" />
+              </Button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

@@ -6,30 +6,10 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { prepareImage } from "@/lib/supabase/storage";
-import type { AppNotification, AuthorProfile, Creator, Post, PostComment, User } from "@/types";
+import type { AppNotification, AuthorProfile, Creator, Post, PostComment } from "@/types";
 
-const AUTHOR = "id, name, username, avatar_url, headline, verification";
-type AuthorRow = {
-  id: string;
-  name: string;
-  username: string | null;
-  avatar_url: string | null;
-  headline: string | null;
-  verification: string;
-};
-
-export type PublicProfileRow = AuthorRow & {
-  cover_url: string | null;
-  bio: string | null;
-  location: string | null;
-  country: string;
-  interests: string[];
-  details: NonNullable<User["profile"]>;
-  follower_count: number | null;
-  following_count: number | null;
-  post_count: number | null;
-  created_at: string;
-};
+import { AUTHOR, toCreator, type AuthorRow, type PublicProfileRow } from "./profile-row";
+export { toCreator, type PublicProfileRow };
 
 type PostRow = {
   id: string;
@@ -66,30 +46,6 @@ export const toAuthorProfile = (a: AuthorRow | null): AuthorProfile => ({
   verified: a?.verification === "verified",
   headline: a?.headline || "Member",
 });
-
-export function toCreator(r: PublicProfileRow): Creator {
-  const d = r.details ?? {};
-  return {
-    id: r.id,
-    name: r.name || "Member",
-    username: r.username ?? "",
-    avatar: r.avatar_url ?? "",
-    cover: r.cover_url ?? "",
-    headline: r.headline || "New to Commonplace",
-    bio: r.bio ?? "",
-    location: r.location || r.country || "",
-    verified: r.verification === "verified",
-    followers: r.follower_count ?? 0,
-    following: r.following_count ?? 0,
-    categories: d.categories ?? r.interests ?? [],
-    links: [],
-    joinedAt: r.created_at,
-    skills: d.skills ?? [],
-    socials: d.socials ?? [],
-    portfolio: d.portfolio ?? [],
-    privacy: d.privacy,
-  };
-}
 
 /**
  * Seeded posts store counts *excluding* the viewer's own like/repost (the card adds 1 when pressed).

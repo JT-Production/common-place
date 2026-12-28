@@ -3,7 +3,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState, useId } from "react";
 import { Search, ArrowUpRight } from "lucide-react";
-import { raisesService } from "@/services/raises.service";
+import { useRaiseSuggestions } from "@/features/raises/use-raises";
 import { useDebounce } from "@/hooks/use-debounce";
 import { cn } from "@/lib/utils";
 
@@ -24,7 +24,7 @@ export function SearchBar({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const debounced = useDebounce(q, 150);
-  const suggestions = raisesService.suggestions(debounced);
+  const suggestions = useRaiseSuggestions(debounced);
   const listId = useId();
 
   const go = (value: string) => {

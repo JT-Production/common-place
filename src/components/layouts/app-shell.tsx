@@ -22,6 +22,8 @@ import { applications } from "@/mocks/applications";
 import { opportunitiesByOrg } from "@/mocks/opportunities";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { User } from "@/types";
+import { BACKEND } from "@/config/backend";
+import { useAdminRaiseQueue } from "@/features/raises/use-raises";
 
 /**
  * One shell for the whole signed-in product (and public social pages).
@@ -74,6 +76,8 @@ export function AppShell({ children, variant = "app" }: { children: React.ReactN
   const hydrated = useHydrated();
   const user = useSession((s) => s.user);
   const unread = useUnreadCount();
+  // Real-DB mode: admin queue badges come from the database, not the demo world.
+  const liveQueue = useAdminRaiseQueue(variant === "admin" && user?.role === "admin");
   const pathname = usePathname();
   const router = useRouter();
   const sessionUser = hydrated ? user : null;
@@ -165,10 +169,10 @@ export function AppShell({ children, variant = "app" }: { children: React.ReactN
 
   const badges: Record<string, number | undefined> = {
     "/notifications": sessionUser ? unread : undefined,
-    "/admin/raises": pendingReviews,
-    "/admin/reports": openReports,
-    "/admin/extensions": pendingExtensions,
-    "/admin/fulfilment": COMMONPLACE_FULFILMENT ? awaitingVendor : proofsToReview,
+    "/admin/raises": BACKEND ? liveQueue.reviews : pendingReviews,
+    "/admin/reports": BACKEND ? undefined : openReports,
+    "/admin/extensions": BACKEND ? liveQueue.extensions : pendingExtensions,
+    "/admin/fulfilment": BACKEND ? undefined : COMMONPLACE_FULFILMENT ? awaitingVendor : proofsToReview,
     "/workspace/applications": newApplications,
   };
 

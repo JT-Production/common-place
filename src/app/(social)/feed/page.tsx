@@ -3,22 +3,15 @@ import type { Metadata } from "next";
 import { ArrowRight } from "lucide-react";
 import { FeedView } from "@/features/social/feed-view";
 import { PeopleToFollow } from "@/features/social/people-to-follow";
-import { CompactRaiseCard } from "@/components/shared/raise-card";
+import { RaisesCloseToTarget } from "@/features/raises/components/raises-close-to-target";
 import { openOpportunities, opportunityTypeLabels } from "@/mocks/opportunities";
 import { getInstitution } from "@/mocks/institutions";
-import { raisesService } from "@/services/raises.service";
-import { publicRaises } from "@/mocks/raises";
 import { formatDate } from "@/lib/formatters";
 
 export const metadata: Metadata = { title: "Home" };
 
 export default function FeedPage() {
   const closing = [...openOpportunities].sort((a, b) => +new Date(a.closesAt) - +new Date(b.closesAt)).slice(0, 3);
-  const nearlyThere = publicRaises
-    .filter((r) => r.status === "active")
-    .sort((a, b) => b.raised / b.goal - a.raised / a.goal)
-    .slice(0, 3)
-    .map(raisesService.withCreator);
 
   return (
     <div className="grid gap-8 xl:grid-cols-[minmax(0,640px)_320px] xl:justify-center">
@@ -50,14 +43,7 @@ export default function FeedPage() {
             All opportunities <ArrowRight className="size-3.5" />
           </Link>
         </section>
-        <section className="rounded-3xl border bg-card p-4">
-          <h2 className="px-1 font-sans text-sm font-semibold tracking-normal">Raises close to target</h2>
-          <div className="mt-2">
-            {nearlyThere.map((r) => (
-              <CompactRaiseCard key={r.id} raise={r} />
-            ))}
-          </div>
-        </section>
+        <RaisesCloseToTarget />
         <p className="px-2 text-xs text-muted-foreground">
           Demo content. Messaging is planned for a later phase.{" "}
           <Link href="/guidelines" className="underline">

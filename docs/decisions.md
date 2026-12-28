@@ -76,3 +76,27 @@
 - **Admins review proof** (Admin → Payouts & proof): accept, flag with a reason (the creator can post new proof), or remind when overdue.
 - **The vendor model is switched off, not deleted.** `COMMONPLACE_FULFILMENT` in `src/config/fulfilment.ts` brings back vendor assignment, delivery tracking, the Vendors page and Delivery details.
 - Settings → Delivery details is replaced by Payout account (display-only until Phase 4).
+
+## Phase 3: Raises on the database (30 Nov 2026)
+
+Decided with the product owner before building:
+
+- **Identity verification is required before payout, not before publishing.** Anyone with an active account can submit a Raise; admins see the creator's verification status in the review checklist. The payout gate lands with Phase 5.
+- **One deadline extension per Raise, up to 7 days.** The creator gives a reason, an admin approves or declines, and on approval the creator and every supporter (people who saved it, plus anyone with a succeeded contribution) are notified. Enforced in the database: `raise_extensions.raise_id` is unique and a check keeps `new_deadline ≤ old_deadline + 7`.
+- **USD only at launch.** `raises.currency` and `contributions.currency` are checked to `'USD'`; the wizard offers only USD. Adding currencies later means widening those checks and the Zod enum.
+- **Before payments exist, approved Raises are live.** They are public, shareable and saveable; the Contribute button reads "Contributions opening soon" and `/contribute/[id]` explains the same. Payments switch on in Phase 4.
+- **Fees are still undecided** (`platformFeeRate: 0` in `src/config/fees.ts`).
+
+How it's built:
+
+- **Status changes only happen in security-definer functions:** `submit_raise` (creator: draft/rejected → pending, with full server-side validation), `withdraw_raise` (creator: pending → draft), `review_raise` (admin: pending → active, or → rejected with a reason of 10+ characters), `cancel_raise` (admin), `request_raise_extension` (creator) and `decide_raise_extension` (admin). Each writes `audit_logs` and notifies the right people. The browser has no column grant on `status`, slug, totals, `featured` or review fields.
+- **"Rejected" means "changes requested".** The creator sees the reason, edits in the wizard (`/create-raise?edit=<id>`) and resubmits. `cancelled` is the terminal take-down.
+- **After submission, only the summary and story can change** (a trigger blocks title, target, deadline, need and funding-model edits by the creator). Bigger changes go through support.
+- **Totals are derived, never sent.** `raises.raised_minor` and `contributor_count` are recomputed by a trigger on `contributions` from `status = 'succeeded'` rows only. Contributions have no insert/update policy at all: only the Phase 4 payment webhook (service role) writes them.
+- **Money is bigint minor units** (cents) in the database; the app keeps whole-currency numbers and converts at the boundary (`src/lib/backend/raises.ts`).
+- **Storage:** images go to the public `raise-media` bucket (resized in the browser to ≤1600px WebP); evidence goes to the private `raise-evidence` bucket and is opened by admins through 5-minute signed URLs. Both use per-user folders (`<uid>/…`). Uploads use the signed-in session's Storage RLS rather than separately minted signed upload URLs — same guarantee (only your own folder, size and MIME limits enforced by the bucket) with one fewer round-trip.
+- **Evidence is private.** Only the creator and admins can read evidence rows and files; the public page no longer lists evidence names for real Raises.
+- **Drafts live in the account.** Each "Continue" saves the draft server-side, so it can be resumed on another device; the newest draft is offered on `/create-raise`.
+- **Ending Raises:** `close_ended_raises()` marks active Raises past their deadline `completed` (fixed: target met; flexible: anything raised) or `unsuccessful`. Schedule it daily with pg_cron (see `docs/phase-3-setup.md`).
+- **Leaderboard:** `supporter_leaderboard()` ranks people by Raises backed (counts only, never amounts; anonymous contributions excluded). It's empty until contributions open.
+- **Not in Phase 3:** payout proofs stay in the browser (`proof-store`) until payouts exist (Phase 5); admin analytics, payouts and the overview dashboard still show demo figures.

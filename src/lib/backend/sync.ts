@@ -13,7 +13,7 @@ import { useSocial } from "@/stores/social-store";
 import { useOpportunities } from "@/stores/opportunity-store";
 
 export type ToggleKind =
-  "saveOpportunity" | "followPerson" | "followOrg" | "like" | "repost" | "bookmark" | "likeComment";
+  "saveOpportunity" | "followPerson" | "followOrg" | "like" | "repost" | "bookmark" | "likeComment" | "saveRaise";
 
 const TABLES: Record<ToggleKind, { table: string; owner: string; target: string; uuidTarget: boolean }> = {
   saveOpportunity: { table: "saved_opportunities", owner: "user_id", target: "opportunity_id", uuidTarget: false },
@@ -23,6 +23,7 @@ const TABLES: Record<ToggleKind, { table: string; owner: string; target: string;
   repost: { table: "post_reposts", owner: "user_id", target: "post_id", uuidTarget: true },
   bookmark: { table: "bookmarks", owner: "user_id", target: "post_id", uuidTarget: true },
   likeComment: { table: "comment_likes", owner: "user_id", target: "comment_id", uuidTarget: true },
+  saveRaise: { table: "raise_saves", owner: "user_id", target: "raise_id", uuidTarget: true },
 };
 
 function backendUser() {
@@ -83,18 +84,20 @@ export async function loadUserState() {
   if (!user) {
     loadedFor = null;
     useOpportunities.setState({ saved: [] });
-    useSaved.setState({ following: [] });
+    useSaved.setState({ following: [], ids: [] });
     useSocial.setState({ liked: [], reposted: [], bookmarkedPosts: [], followingOrgs: [], likedComments: [] });
     return;
   }
   if (loadedFor === user.id) return;
   loadedFor = user.id;
-  const [saved, following, orgs, liked, reposted, bookmarks, likedComments] = await Promise.all(
+  const [saved, following, orgs, liked, reposted, bookmarks, likedComments, savedRaises] = await Promise.all(
     (Object.keys(TABLES) as ToggleKind[]).map((k) => ids(TABLES[k].table, TABLES[k].owner, TABLES[k].target, user.id)),
   );
   if (useSession.getState().user?.id !== user.id) return; // signed out meanwhile
   if (saved) useOpportunities.setState({ saved });
   if (following) useSaved.setState({ following });
+  // Phase 3: saved Raises live in raise_saves (before 0005 runs, fall back to none rather than demo ids).
+  useSaved.setState({ ids: savedRaises ?? [] });
   useSocial.setState((s) => ({
     followingOrgs: orgs ?? s.followingOrgs,
     liked: liked ?? s.liked,

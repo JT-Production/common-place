@@ -8,6 +8,17 @@ import { getCreator } from "@/mocks/creators";
 import { TODAY } from "@/lib/formatters";
 import type { Paginated, RaiseQuery, RaiseWithCreator } from "./types";
 import type { Raise } from "@/types";
+import { BACKEND } from "@/config/backend";
+import { getSupabase } from "@/lib/supabase/client";
+import * as live from "@/lib/backend/raises";
+
+/**
+ * Real-DB mode (BACKEND): async reads go to Supabase (browser client; server pages use
+ * `@/lib/backend/raises-server`). The synchronous helpers below only serve the demo world, so in real-DB
+ * mode they return nothing rather than sample Raises that link to pages which don't exist.
+ */
+const sb = () => (BACKEND ? getSupabase() : null);
+const demo = <T>(v: T, empty: T): T => (BACKEND ? empty : v);
 
 const withCreator = (r: Raise): RaiseWithCreator => ({ ...r, creator: getCreator(r.creatorId)! });
 const momentum = (r: Raise) => r.contributors / Math.max(1, (+TODAY - +new Date(r.createdAt)) / 86400000);
@@ -49,38 +60,50 @@ export const raisesService = {
   /** Attach creator to a raw Raise (sync, for client-side composition). */
   withCreator,
   getByIdSync(id: string) {
+    if (BACKEND) return null;
     const r = raises.find((x) => x.id === id);
     return r ? withCreator(r) : null;
   },
-  async list(query: RaiseQuery) {
+  async list(query: RaiseQuery): Promise<Paginated<RaiseWithCreator>> {
+    const c = sb();
+    if (c) return live.fetchRaises(c, query);
+    if (BACKEND) return { items: [], total: 0, page: 1, pageSize: query.pageSize ?? 9, pageCount: 1 };
     await delay();
     return queryRaises(query);
   },
-  async getBySlug(slug: string) {
+  async getBySlug(slug: string): Promise<RaiseWithCreator | null> {
+    const c = sb();
+    if (c) return live.fetchRaiseBySlug(c, slug);
+    if (BACKEND) return null;
     const r = raises.find((x) => x.slug === slug);
     return r ? withCreator(r) : null;
   },
-  async getById(id: string) {
+  async getById(id: string): Promise<RaiseWithCreator | null> {
+    const c = sb();
+    if (c) return live.fetchRaiseById(c, id);
+    if (BACKEND) return null;
     const r = raises.find((x) => x.id === id);
     return r ? withCreator(r) : null;
   },
   featured() {
-    return publicRaises.filter((r) => r.featured).map(withCreator);
+    return demo(publicRaises, [])
+      .filter((r) => r.featured)
+      .map(withCreator);
   },
   byCreator(creatorId: string, includePrivate = false) {
-    return raises
+    return demo(raises, [])
       .filter((r) => r.creatorId === creatorId && (includePrivate || r.status === "active" || r.status === "completed"))
       .map(withCreator);
   },
   related(raise: Raise, n = 3) {
-    return publicRaises
+    return demo(publicRaises, [])
       .filter((r) => r.id !== raise.id && r.status === "active")
       .sort((a, b) => Number(b.categorySlug === raise.categorySlug) - Number(a.categorySlug === raise.categorySlug))
       .slice(0, n)
       .map(withCreator);
   },
   suggestions(q: string) {
-    if (!q) return [];
+    if (!q || BACKEND) return [];
     const n = q.toLowerCase();
     return publicRaises
       .filter((r) => r.title.toLowerCase().includes(n) || r.tags.some((t) => t.includes(n)))

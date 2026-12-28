@@ -1,6 +1,6 @@
 "use client";
 import Image from "next/image";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useForm, useFieldArray } from "react-hook-form";
 import {
@@ -33,7 +33,22 @@ import {
   refundRules,
 } from "@/config/fulfilment";
 import { categories, getCategory } from "@/mocks/categories";
-import { currencies } from "@/config/site";
+import { BACKEND } from "@/config/backend";
+import { getSupabase } from "@/lib/supabase/client";
+import { prepareImage } from "@/lib/supabase/storage";
+import {
+  deleteRaiseDraft,
+  fetchMyLatestDraft,
+  fetchRaiseById,
+  raiseErrorMessage,
+  raiseMediaUrl,
+  raiseToDraft,
+  saveRaiseDraft,
+  submitRaise,
+  uploadRaiseEvidence,
+  uploadRaiseImage,
+  type LiveRaise,
+} from "@/lib/backend/raises";
 import { useDraft } from "@/stores/draft-store";
 import { useSession } from "@/stores/session-store";
 import { formatDate, formatMoney, relative, TODAY } from "@/lib/formatters";
@@ -76,8 +91,12 @@ const empty: RaiseDraft = {
 
 export function CreateRaiseWizard() {
   const user = useSession((s) => s.user);
-  const { draft, step: savedStep, savedAt, save, reset: resetDraft } = useDraft();
+  const { draft, step: savedStep, savedAt, save, reset: resetDraft, raiseId, setRaiseId } = useDraft();
   const [step, setStep] = useState(0);
+  // Real-DB mode: the newest server-side draft (so a draft started on another device can be resumed).
+  const [serverDraft, setServerDraft] = useState<LiveRaise | null>(null);
+  const [evidenceUploading, setEvidenceUploading] = useState(false);
+  const saving = useRef<Promise<string | null>>(Promise.resolve(null));
   const [resumeOffered, setResumeOffered] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
@@ -105,8 +124,45 @@ export function CreateRaiseWizard() {
 
   // Offer to resume an existing draft once the persisted store has hydrated.
   useEffect(() => {
+    if (BACKEND) return;
     if (!resumeOffered && savedAt && Object.keys(draft).length) setResumeOffered(true);
   }, [savedAt, draft, resumeOffered]);
+
+  // Real-DB mode: look for a draft saved to the account.
+  const uid = user?.id;
+  useEffect(() => {
+    if (!BACKEND || !uid) return;
+    const sb = getSupabase();
+    if (!sb) return;
+    let live = true;
+    // "/create-raise?edit=<id>" opens a specific draft (or a rejected Raise being fixed) straight away.
+    const editId = new URLSearchParams(window.location.search).get("edit");
+    if (editId) {
+      fetchRaiseById(sb, editId)
+        .then((d) => {
+          if (!live || !d || !["draft", "rejected"].includes(d.status) || d.creatorId !== uid) return;
+          const values = raiseToDraft(d);
+          reset({ ...empty, ...values, breakdown: values.breakdown ?? empty.breakdown } as RaiseDraft);
+          setRaiseId(d.id);
+          if (d.rejectReason) toast("Changes requested", { description: d.rejectReason, duration: 10000 });
+        })
+        .catch((e) => toast.error("Couldn't open that Raise", { description: raiseErrorMessage(e) }));
+      return () => {
+        live = false;
+      };
+    }
+    fetchMyLatestDraft(sb, uid)
+      .then((d) => {
+        if (!live || !d) return;
+        setServerDraft(d);
+        setResumeOffered(true);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid]);
 
   // Unsaved changes protection.
   useEffect(() => {
@@ -151,10 +207,61 @@ export function CreateRaiseWizard() {
     return false;
   };
 
+  /** Saves to the account (real-DB mode). Calls are chained so two saves never race. */
+  const saveToServer = (values: RaiseDraft) => {
+    const sb = getSupabase();
+    if (!BACKEND || !sb) return Promise.resolve(null);
+    saving.current = saving.current
+      .catch(() => null)
+      .then(async () => {
+        const id = await saveRaiseDraft(sb, useDraft.getState().raiseId, values);
+        setRaiseId(id);
+        return id;
+      });
+    return saving.current;
+  };
+
   const persist = (nextStep = step, silent = false) => {
     const { images, ...rest } = getValues();
-    save({ ...rest, images: images.filter((i) => !i.startsWith("blob:")) }, nextStep);
-    if (!silent) toast.success("Draft saved", { description: "Stored in this browser. You can resume anytime." });
+    const values = { ...rest, images: images.filter((i) => !i.startsWith("blob:")) };
+    save(values, nextStep);
+    if (!BACKEND) {
+      if (!silent) toast.success("Draft saved", { description: "Stored in this browser. You can resume anytime." });
+      return;
+    }
+    saveToServer(values as RaiseDraft).then(
+      () => !silent && toast.success("Draft saved", { description: "Saved to your account. Resume on any device." }),
+      (e) => toast.error("Couldn't save your draft", { description: raiseErrorMessage(e) }),
+    );
+  };
+
+  const uploadImage = async (file: File) => {
+    const sb = getSupabase();
+    if (!sb || !uid) throw new Error("Sign in again to upload");
+    const blob = await prepareImage(file, { max: 1600, square: false });
+    if (blob.size > 5 * 1024 * 1024) throw new Error("That image is still over 5MB after resizing");
+    return uploadRaiseImage(sb, uid, "raises", blob, file.name);
+  };
+
+  const addEvidence = async (file: File, kind: "image" | "document" | "quote") => {
+    if (!BACKEND) {
+      setValue("evidence", [...getValues("evidence"), { name: file.name, kind }], { shouldDirty: true });
+      clearErrors("evidence");
+      return;
+    }
+    const sb = getSupabase();
+    if (!sb || !uid) return toast.error("Sign in again to upload");
+    if (file.size > 10 * 1024 * 1024) return toast.error(`${file.name} is over 10MB`);
+    setEvidenceUploading(true);
+    try {
+      const path = await uploadRaiseEvidence(sb, uid, "evidence", file);
+      setValue("evidence", [...getValues("evidence"), { name: file.name, kind, path }], { shouldDirty: true });
+      clearErrors("evidence");
+    } catch (e) {
+      toast.error(`Couldn't upload ${file.name}`, { description: raiseErrorMessage(e) });
+    } finally {
+      setEvidenceUploading(false);
+    }
   };
 
   const next = () => {
@@ -171,7 +278,23 @@ export function CreateRaiseWizard() {
 
   const submit = async () => {
     setSubmitting(true);
-    await new Promise((r) => setTimeout(r, 1200));
+    if (BACKEND) {
+      const sb = getSupabase();
+      try {
+        if (!sb) throw new Error("Sign in again to submit");
+        const { images, ...rest } = getValues();
+        const id = await saveToServer({ ...rest, images: images.filter((i) => !i.startsWith("blob:")) } as RaiseDraft);
+        if (!id) throw new Error("Couldn't save your draft");
+        await submitRaise(sb, id);
+      } catch (e) {
+        toast.error("Couldn't submit your Raise", { description: raiseErrorMessage(e) });
+        setSubmitting(false);
+        return;
+      }
+    } else {
+      await new Promise((r) => setTimeout(r, 1200));
+    }
+    setServerDraft(null);
     resetDraft();
     reset(empty);
     setDone(true);
@@ -197,7 +320,9 @@ export function CreateRaiseWizard() {
         </p>
         <div className="mx-auto mt-6 flex max-w-sm items-center gap-3 rounded-2xl bg-orange-soft p-4 text-left text-sm text-warning">
           <Clock className="size-5 shrink-0" />
-          Review time and requirements are still being decided. This submission is simulated.
+          {BACKEND
+            ? "You'll get a notification when it's approved, or if anything needs changing. Contributions open soon after launch."
+            : "Review time and requirements are still being decided. This submission is simulated."}
         </div>
         <div className="mt-8 flex flex-col justify-center gap-2 sm:flex-row">
           <Button asChild>
@@ -223,14 +348,23 @@ export function CreateRaiseWizard() {
           <Save className="size-5 text-muted-foreground" />
           <p className="flex-1 text-sm">
             <span className="font-medium">You have a saved draft</span>
-            {draft.title && <> — “{draft.title}”</>}
-            <span className="text-muted-foreground"> · saved {savedAt ? relative(savedAt) : ""}</span>
+            {(serverDraft?.title || draft.title) && <> — “{serverDraft?.title || draft.title}”</>}
+            <span className="text-muted-foreground">
+              {" "}
+              · saved {serverDraft ? relative(serverDraft.createdAt) : savedAt ? relative(savedAt) : ""}
+            </span>
           </p>
           <div className="flex gap-2">
             <Button
               size="sm"
               variant="ghost"
               onClick={() => {
+                const sb = getSupabase();
+                if (serverDraft && sb)
+                  deleteRaiseDraft(sb, serverDraft.id).catch((e) =>
+                    toast.error("Couldn't discard the draft", { description: raiseErrorMessage(e) }),
+                  );
+                setServerDraft(null);
                 resetDraft();
                 setResumeOffered(false);
               }}
@@ -240,8 +374,15 @@ export function CreateRaiseWizard() {
             <Button
               size="sm"
               onClick={() => {
-                reset({ ...empty, ...draft } as RaiseDraft);
-                setStep(savedStep);
+                if (serverDraft) {
+                  const d = raiseToDraft(serverDraft);
+                  reset({ ...empty, ...d, breakdown: d.breakdown ?? empty.breakdown } as RaiseDraft);
+                  setStep(raiseId === serverDraft.id ? savedStep : 0);
+                  setRaiseId(serverDraft.id);
+                } else {
+                  reset({ ...empty, ...draft } as RaiseDraft);
+                  setStep(savedStep);
+                }
                 setResumeOffered(false);
                 toast("Draft restored");
               }}
@@ -348,12 +489,9 @@ export function CreateRaiseWizard() {
           <div className="space-y-5">
             <div className="grid gap-4 sm:grid-cols-[180px_1fr]">
               <FormField id="currency" label="Currency" error={errors.currency?.message}>
+                {/* USD only at launch (docs/decisions.md). */}
                 <NativeSelect id="currency" {...register("currency")}>
-                  {currencies.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.code} — {c.label}
-                    </option>
-                  ))}
+                  <option value="USD">USD — US dollar</option>
                 </NativeSelect>
               </FormField>
               <FormField
@@ -470,7 +608,12 @@ export function CreateRaiseWizard() {
         )}
 
         {step === 4 && (
-          <ImageUploader value={v.images} onChange={(imgs) => setValue("images", imgs, { shouldDirty: true })} />
+          <ImageUploader
+            value={v.images}
+            onChange={(imgs) => setValue("images", imgs, { shouldDirty: true })}
+            upload={BACKEND ? uploadImage : undefined}
+            resolve={BACKEND ? raiseMediaUrl : undefined}
+          />
         )}
 
         {step === 5 && (
@@ -601,8 +744,9 @@ export function CreateRaiseWizard() {
             <fieldset>
               <legend className="text-sm font-medium">Evidence</legend>
               <p className="text-xs text-muted-foreground">
-                Quotes, photos or documents that show the need is real. Uploads are simulated — only file names are
-                kept.
+                {BACKEND
+                  ? "Quotes, photos or documents that show the need is real. Only you and the Commonplace review team can see these files."
+                  : "Quotes, photos or documents that show the need is real. Uploads are simulated — only file names are kept."}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 {(["quote", "image", "document"] as const).map((k) => (
@@ -615,18 +759,24 @@ export function CreateRaiseWizard() {
                     <input
                       type="file"
                       className="sr-only"
-                      accept={k === "image" ? "image/*" : ".pdf,.doc,.docx,.png,.jpg"}
+                      accept={
+                        k === "image" ? "image/jpeg,image/png,image/webp" : ".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp"
+                      }
+                      disabled={evidenceUploading}
                       onChange={(e) => {
                         const f = e.target.files?.[0];
-                        if (!f) return;
-                        setValue("evidence", [...v.evidence, { name: f.name, kind: k }], { shouldDirty: true });
-                        clearErrors("evidence");
                         e.target.value = "";
+                        if (f) void addEvidence(f, k);
                       }}
                     />
                   </label>
                 ))}
               </div>
+              {evidenceUploading && (
+                <p className="mt-3 flex items-center gap-2 text-xs text-muted-foreground" role="status">
+                  <Loader2 className="size-3.5 animate-spin" /> Uploading securely…
+                </p>
+              )}
               {v.evidence.length > 0 && (
                 <ul className="mt-3 divide-y rounded-2xl border">
                   {v.evidence.map((ev, i) => (
@@ -788,7 +938,11 @@ export function CreateRaiseWizard() {
         </div>
       </div>
       <p className="mt-4 text-center text-xs text-muted-foreground">
-        {savedAt ? `Draft last saved ${relative(savedAt)} in this browser.` : "Drafts are saved in this browser."}
+        {BACKEND
+          ? "Drafts are saved to your account each time you continue."
+          : savedAt
+            ? `Draft last saved ${relative(savedAt)} in this browser.`
+            : "Drafts are saved in this browser."}
       </p>
     </div>
   );

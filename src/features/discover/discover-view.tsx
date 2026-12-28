@@ -14,9 +14,8 @@ import { usePeople } from "@/features/social/use-people";
 import { useAllPosts } from "@/features/social/use-posts";
 import { publicOpportunities, opportunityTypeLabels } from "@/mocks/opportunities";
 import { institutions, orgKindLabels } from "@/mocks/institutions";
-import { publicRaises } from "@/mocks/raises";
+import { usePublicRaises } from "@/features/raises/use-raises";
 import { categories, getCategory } from "@/mocks/categories";
-import { raisesService } from "@/services/raises.service";
 import { cn } from "@/lib/utils";
 
 const tabs = [
@@ -43,6 +42,7 @@ export function DiscoverView() {
   const skill = params.get("skill") ?? "";
   const place = params.get("country") ?? "";
   const { people: creators } = usePeople();
+  const { raises: allRaises } = usePublicRaises();
   const { posts } = useAllPosts();
   const allSkills = useMemo(() => Array.from(new Set(creators.flatMap((c) => c.skills ?? []))).sort(), [creators]);
   const allCountries = useMemo(
@@ -67,12 +67,13 @@ export function DiscoverView() {
     const postList = posts.filter(
       (p) => (!q || has(q, p.body, ...p.tags)) && (!category || p.categorySlug === category),
     );
-    const raiseList = publicRaises
+    const raiseList = allRaises
       .filter((r) => r.status === "active" || r.status === "completed")
       .filter(
-        (r) => (!q || has(q, r.title, r.excerpt, r.location, ...r.tags)) && (!category || r.categorySlug === category),
-      )
-      .map(raisesService.withCreator);
+        (r) =>
+          (!q || has(q, r.title, r.excerpt, r.location, r.creator.name, ...r.tags)) &&
+          (!category || r.categorySlug === category),
+      );
     const opps = publicOpportunities.filter(
       (o) =>
         (!q || has(q, o.title, o.summary, opportunityTypeLabels[o.type], ...(o.skills ?? []))) &&
@@ -84,7 +85,7 @@ export function DiscoverView() {
         (!q || has(q, o.name, o.tagline, o.industry, o.location, orgKindLabels[o.kind])),
     );
     return { people, posts: postList, raises: raiseList, opportunities: opps, organisations: orgs };
-  }, [q, category, skill, place, creators, posts]);
+  }, [q, category, skill, place, creators, posts, allRaises]);
 
   const filtersActive = !!(q || category || skill || place);
 

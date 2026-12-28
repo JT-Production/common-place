@@ -47,6 +47,18 @@ import { ProofForm } from "./proof-form";
 import { usePayout } from "../payout";
 import { COMMONPLACE_FULFILMENT, PROOF_DEADLINE_DAYS } from "@/config/fulfilment";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import { BACKEND } from "@/config/backend";
+import { getSupabase } from "@/lib/supabase/client";
+import {
+  PUBLIC_STATUSES,
+  postRaiseUpdate,
+  raiseErrorMessage,
+  requestRaiseExtension,
+  withdrawRaise,
+  type LiveRaise,
+} from "@/lib/backend/raises";
 
 const updateSchema = z.object({
   title: z.string().trim().min(4, "Add a title"),
@@ -55,9 +67,16 @@ const updateSchema = z.object({
 
 export function RaiseManager({ raise }: { raise: RaiseWithCreator }) {
   const params = useSearchParams();
+  const router = useRouter();
+  const queryClient = useQueryClient();
   const [updates, setUpdates] = useState<RaiseUpdate[]>(raise.updates);
-  const series = raiseSeries(raise.id);
-  const supporters = recentContributionsFor(raise.id, 24);
+  // Real-DB mode: no contributions until payments launch (Phase 4), so no charts or supporter lists yet.
+  const series = BACKEND ? [] : raiseSeries(raise.id);
+  const supporters = BACKEND ? [] : recentContributionsFor(raise.id, 24);
+  const isLive = PUBLIC_STATUSES.includes(raise.status);
+  const rejectReason = (raise as LiveRaise).rejectReason;
+  const editable = raise.status === "draft" || raise.status === "rejected";
+  const [withdrawing, setWithdrawing] = useState(false);
   const pct = percent(raise.raised, raise.goal);
   const last14 = series.slice(-14);
   const avg = raise.contributors ? raise.raised / raise.contributors : 0;
@@ -98,11 +117,33 @@ export function RaiseManager({ raise }: { raise: RaiseWithCreator }) {
         description={`Created ${formatDate(raise.createdAt)} · Ends ${formatDate(raise.deadline)}`}
         actions={
           <>
-            <Button asChild variant="outline">
-              <Link href={`/my-raises/${raise.id}/edit`}>
-                <Pencil /> Edit
-              </Link>
-            </Button>
+            {BACKEND && raise.status === "pending" && (
+              <Button
+                variant="outline"
+                disabled={withdrawing}
+                onClick={async () => {
+                  setWithdrawing(true);
+                  try {
+                    await withdrawRaise(getSupabase()!, raise.id);
+                    await queryClient.invalidateQueries({ queryKey: ["raises"] });
+                    toast.success("Moved back to drafts", { description: "Make your changes and submit again." });
+                    router.push(`/create-raise?edit=${raise.id}`);
+                  } catch (e) {
+                    toast.error("Couldn't withdraw", { description: raiseErrorMessage(e) });
+                    setWithdrawing(false);
+                  }
+                }}
+              >
+                {withdrawing ? <Loader2 className="animate-spin" /> : <ArrowLeft />} Withdraw to edit
+              </Button>
+            )}
+            {(!BACKEND || raise.status !== "pending") && raise.status !== "cancelled" && (
+              <Button asChild variant="outline">
+                <Link href={BACKEND && editable ? `/create-raise?edit=${raise.id}` : `/my-raises/${raise.id}/edit`}>
+                  <Pencil /> {BACKEND && raise.status === "rejected" ? "Edit & resubmit" : "Edit"}
+                </Link>
+              </Button>
+            )}
             <Button asChild variant="outline">
               <Link href={`/raises/${raise.slug}`}>
                 <Eye /> {raise.status === "pending" ? "Preview" : "View"}
@@ -115,10 +156,23 @@ export function RaiseManager({ raise }: { raise: RaiseWithCreator }) {
         <RaiseStatusBadge status={raise.status} />
         {raise.status === "pending" && (
           <span className="text-xs text-muted-foreground">
-            Submitted for review · usually 1–2 business days (demo estimate)
+            {BACKEND
+              ? "Submitted for review. You'll get a notification when it's approved or if anything needs changing."
+              : "Submitted for review · usually 1–2 business days (demo estimate)"}
           </span>
         )}
+        {raise.status === "active" && BACKEND && (
+          <span className="text-xs text-muted-foreground">Live and shareable · contributions opening soon</span>
+        )}
       </div>
+      {raise.status === "rejected" && rejectReason && (
+        <div className="flex gap-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-sm" role="status">
+          <Info className="size-5 shrink-0 text-destructive" />
+          <p>
+            <span className="font-medium">Changes needed before this Raise can go live.</span> {rejectReason}
+          </p>
+        </div>
+      )}
 
       <Tabs defaultValue={params.get("tab") ?? "overview"}>
         <TabsList className="no-scrollbar max-w-full overflow-x-auto">
@@ -276,8 +330,9 @@ export function RaiseManager({ raise }: { raise: RaiseWithCreator }) {
             ]}
           />
           <p className="mt-3 text-xs text-muted-foreground">
-            Showing recent demo contributors. Anonymous supporters are hidden publicly; organisers&apos; visibility of
-            names is a pending privacy decision.
+            {BACKEND
+              ? "Contributions open soon. Supporters will appear here once payments are switched on."
+              : "Showing recent demo contributors. Anonymous supporters are hidden publicly; organisers' visibility of names is a pending privacy decision."}
           </p>
         </TabsContent>
 
@@ -293,6 +348,20 @@ export function RaiseManager({ raise }: { raise: RaiseWithCreator }) {
               className="mt-5 space-y-4"
               noValidate
               onSubmit={handleSubmit(async (v) => {
+                if (BACKEND) {
+                  try {
+                    const u = await postRaiseUpdate(getSupabase()!, raise.id, v.title, v.body);
+                    setUpdates((list) => [u, ...list]);
+                    reset({ title: "", body: "" });
+                    toast.success("Update published", {
+                      description: "Everyone who saved or supported this Raise has been notified.",
+                    });
+                    router.refresh();
+                  } catch (e) {
+                    toast.error("Couldn't publish the update", { description: raiseErrorMessage(e) });
+                  }
+                  return;
+                }
                 await new Promise((r) => setTimeout(r, 600));
                 setUpdates((u) => [
                   { id: `u-${Date.now()}`, title: v.title, body: v.body, date: new Date().toISOString() },
@@ -310,9 +379,12 @@ export function RaiseManager({ raise }: { raise: RaiseWithCreator }) {
               <FormField id="u-body" label="Update" error={errors.body?.message}>
                 <Textarea id="u-body" className="min-h-36" aria-invalid={!!errors.body} {...register("body")} />
               </FormField>
-              <Button type="submit" disabled={isSubmitting}>
+              <Button type="submit" disabled={isSubmitting || (BACKEND && !isLive)}>
                 {isSubmitting && <Loader2 className="animate-spin" />} Publish update
               </Button>
+              {BACKEND && !isLive && (
+                <p className="text-xs text-muted-foreground">You can post updates once your Raise is live.</p>
+              )}
             </form>
           </Card>
           <div>
@@ -339,7 +411,7 @@ export function RaiseManager({ raise }: { raise: RaiseWithCreator }) {
           <DemoBanner>
             {COMMONPLACE_FULFILMENT
               ? "Commonplace assigns a verified vendor, pays them directly and tracks delivery. You confirm receipt — collected funds are never paid out to you. Vendor assignment and payments are simulated."
-              : `When your Raise is funded, the money (minus fees) is paid out to your payout account. You must post proof — a receipt or photo of what you bought — within ${PROOF_DEADLINE_DAYS} days. Payments and payouts are simulated.`}
+              : `When your Raise is funded, the money (minus fees) is paid out to your payout account. You must post proof — a receipt or photo of what you bought — within ${PROOF_DEADLINE_DAYS} days. ${BACKEND ? "Payments and payouts aren't switched on yet." : "Payments and payouts are simulated."}`}
           </DemoBanner>
           <div className="grid gap-4 md:grid-cols-3">
             <MetricCard label="Collected" value={formatMoney(raise.raised, raise.currency)} icon={<Wallet />} />
@@ -445,15 +517,28 @@ export function RaiseManager({ raise }: { raise: RaiseWithCreator }) {
                       ? extension.status === "pending"
                         ? `Extension to ${formatDate(extension.newDeadline)} is awaiting platform approval.`
                         : `Extension ${extension.status}.`
-                      : "Extensions need platform approval and are announced to contributors."}
+                      : "You can extend once, by up to 7 days. Extensions need platform approval and are announced to supporters."}
                   </p>
                 </div>
                 {!extension && (
                   <ExtensionRequest
                     deadline={raise.deadline}
-                    onSubmit={(newDeadline, reason) => {
+                    onSubmit={async (newDeadline, reason) => {
+                      if (BACKEND) {
+                        try {
+                          await requestRaiseExtension(getSupabase()!, raise.id, newDeadline, reason);
+                        } catch (e) {
+                          toast.error("Couldn't request the extension", { description: raiseErrorMessage(e) });
+                          return false;
+                        }
+                      }
                       setExtension({ newDeadline, reason, status: "pending" });
-                      toast.success("Extension requested — Commonplace will review it (simulated)");
+                      toast.success(
+                        BACKEND
+                          ? "Extension requested — you'll be notified when Commonplace decides"
+                          : "Extension requested — Commonplace will review it (simulated)",
+                      );
+                      return true;
                     }}
                   />
                 )}
@@ -511,10 +596,13 @@ function ExtensionRequest({
   onSubmit,
 }: {
   deadline: string;
-  onSubmit: (newDeadline: string, reason: string) => void;
+  onSubmit: (newDeadline: string, reason: string) => Promise<boolean> | boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
   const min = new Date(+new Date(deadline) + 864e5).toISOString().slice(0, 10);
+  // One extension per Raise, at most 7 days (docs/decisions.md).
+  const max = new Date(+new Date(deadline) + 7 * 864e5).toISOString().slice(0, 10);
   const [date, setDate] = useState(min);
   const [reason, setReason] = useState("");
   return (
@@ -526,11 +614,18 @@ function ExtensionRequest({
       </DialogTrigger>
       <DialogContent
         title="Request a deadline extension"
-        description="Commonplace reviews every request. If approved, contributors are told about the new date."
+        description="You can extend once, by up to 7 days. Commonplace reviews every request; if approved, supporters are told about the new date."
       >
         <div className="space-y-4">
           <FormField id="ext-date" label="New deadline">
-            <Input id="ext-date" type="date" min={min} value={date} onChange={(e) => setDate(e.target.value)} />
+            <Input
+              id="ext-date"
+              type="date"
+              min={min}
+              max={max}
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
           </FormField>
           <FormField
             id="ext-reason"
@@ -542,13 +637,15 @@ function ExtensionRequest({
           </FormField>
           <Button
             className="w-full"
-            disabled={reason.trim().length < 20 || !date}
-            onClick={() => {
-              onSubmit(date, reason.trim());
-              setOpen(false);
+            disabled={reason.trim().length < 20 || !date || date < min || date > max || busy}
+            onClick={async () => {
+              setBusy(true);
+              const ok = await onSubmit(date, reason.trim());
+              setBusy(false);
+              if (ok) setOpen(false);
             }}
           >
-            Submit request
+            {busy && <Loader2 className="animate-spin" />} Submit request
           </Button>
         </div>
       </DialogContent>

@@ -3,8 +3,12 @@ import { useState } from "react";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
+import { Loader2 } from "lucide-react";
 
-/** Confirmation for sensitive actions. Optional required reason (admin actions are audited). */
+/**
+ * Confirmation for sensitive actions. Optional required reason (admin actions are audited).
+ * `onConfirm` may be async; returning `false` keeps the dialog open (e.g. the server rejected it).
+ */
 export function ConfirmDialog({
   trigger,
   title,
@@ -12,6 +16,8 @@ export function ConfirmDialog({
   confirmLabel = "Confirm",
   destructive,
   requireReason,
+  minReason = 5,
+  reasonLabel = "Reason (recorded in audit log)",
   onConfirm,
 }: {
   trigger: React.ReactNode;
@@ -20,9 +26,12 @@ export function ConfirmDialog({
   confirmLabel?: string;
   destructive?: boolean;
   requireReason?: boolean;
-  onConfirm: (reason: string) => void;
+  minReason?: number;
+  reasonLabel?: string;
+  onConfirm: (reason: string) => unknown;
 }) {
   const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState("");
   return (
     <Dialog
@@ -37,7 +46,7 @@ export function ConfirmDialog({
         {requireReason && (
           <div className="space-y-1.5">
             <label htmlFor="confirm-reason" className="text-sm font-medium">
-              Reason (recorded in audit log)
+              {reasonLabel}
             </label>
             <Textarea
               id="confirm-reason"
@@ -54,14 +63,17 @@ export function ConfirmDialog({
           </Button>
           <Button
             variant={destructive ? "destructive" : "default"}
-            disabled={requireReason && reason.trim().length < 5}
-            onClick={() => {
-              onConfirm(reason);
+            disabled={busy || (requireReason && reason.trim().length < minReason)}
+            onClick={async () => {
+              setBusy(true);
+              const ok = await onConfirm(reason.trim());
+              setBusy(false);
+              if (ok === false) return;
               setOpen(false);
               setReason("");
             }}
           >
-            {confirmLabel}
+            {busy && <Loader2 className="animate-spin" />} {confirmLabel}
           </Button>
         </div>
       </DialogContent>

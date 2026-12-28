@@ -18,7 +18,13 @@ create function storage.foldername(name text) returns text[] language sql as $$ 
 create publication supabase_realtime;
 `;
 await db.exec(stub);
-for (const f of ["0001_profiles.sql", "0002_phase0.sql", "0003_opportunity_feed.sql", "0004_social.sql"]) {
+for (const f of [
+  "0001_profiles.sql",
+  "0002_phase0.sql",
+  "0003_opportunity_feed.sql",
+  "0004_social.sql",
+  "0005_raises.sql",
+]) {
   try {
     await db.exec(fs.readFileSync(M + f, "utf8"));
     console.log("OK  ", f);
@@ -28,7 +34,7 @@ for (const f of ["0001_profiles.sql", "0002_phase0.sql", "0003_opportunity_feed.
   }
 }
 // re-run safety
-for (const f of ["0002_phase0.sql", "0003_opportunity_feed.sql", "0004_social.sql"]) {
+for (const f of ["0002_phase0.sql", "0003_opportunity_feed.sql", "0004_social.sql", "0005_raises.sql"]) {
   try {
     await db.exec(fs.readFileSync(M + f, "utf8"));
     console.log("RERUN OK", f);
@@ -232,3 +238,349 @@ await as(
   `insert into storage.objects (bucket_id, name) values ('post-media','${B}/a.jpg')`,
   "upload other's folder (expect DENY)",
 );
+
+/* ───────────── Phase 3: Raises (asserted) ───────────── */
+T("Phase 3 raises");
+let failures = 0;
+async function expect(uid, sql, label, want = "ok") {
+  const rows = await as(uid, sql, label);
+  const pass = want === "deny" ? rows === null : want === "ok" ? rows !== null : rows !== null && want(rows);
+  if (!pass) {
+    failures++;
+    console.log("  ✗ FAILED:", label);
+  }
+  return rows;
+}
+const C = "44444444-4444-4444-4444-444444444444";
+await db.exec(`insert into auth.users (id,email,raw_user_meta_data) values ('${C}','c@x.com','{"name":"Chi"}');
+  update public.profiles set username='chi' where id='${C}';`);
+const future = (d) => `current_date + ${d}`;
+
+const [draft] = await expect(
+  C,
+  `insert into raises (title, category_slug, goal_minor, deadline) values ('Camera for my documentary', 'film', 120000, ${future(10)}) returning id, slug, status, creator_id`,
+  "Chi starts a draft",
+);
+const rid = draft.id;
+await expect(C, `select slug from raises where id='${rid}'`, "slug derived from title", (r) =>
+  r[0].slug.startsWith("camera-for-my-documentary-"),
+);
+await expect(
+  C,
+  `insert into raises (title, status) values ('Sneaky live raise', 'active')`,
+  "insert with status=active (expect DENY)",
+  "deny",
+);
+await expect(C, `update raises set status='active' where id='${rid}'`, "creator self-publishes (expect DENY)", "deny");
+await expect(C, `update raises set raised_minor=999999 where id='${rid}'`, "creator fakes total (expect DENY)", "deny");
+await expect(
+  C,
+  `insert into raises (title, currency) values ('Euro raise attempt', 'EUR')`,
+  "non-USD currency (expect DENY)",
+  "deny",
+);
+await expect("anon", `select id from raises where id='${rid}'`, "anon can't see draft", (r) => r.length === 0);
+await expect(B, `select id from raises where id='${rid}'`, "Bola can't see Chi's draft", (r) => r.length === 0);
+await expect(
+  B,
+  `update raises set title='hijacked title here' where id='${rid}' returning id`,
+  "Bola edits Chi's draft (expect [])",
+  (r) => r.length === 0,
+);
+await expect(C, `select public.submit_raise('${rid}')`, "submit incomplete (expect DENY)", "deny");
+await expect(
+  C,
+  `update raises set excerpt='A short documentary about Lagos street musicians.', story=repeat('The story of the film and why it matters. ', 5), need_summary='One Sony FX30 body with a kit lens', location='Lagos' where id='${rid}' returning id`,
+  "Chi fills in the draft",
+);
+await expect(
+  C,
+  `insert into raise_media (raise_id, path) values ('${rid}', '${C}/${rid}/cover.webp')`,
+  "Chi adds media",
+);
+await expect(
+  C,
+  `insert into raise_breakdown (raise_id, label, amount_minor) values ('${rid}', 'Sony FX30', 120000)`,
+  "Chi adds breakdown",
+);
+await expect(
+  C,
+  `insert into raise_evidence (raise_id, kind, name, path) values ('${rid}', 'quote', 'quote.pdf', '${C}/${rid}/quote.pdf')`,
+  "Chi adds evidence",
+);
+await expect(
+  B,
+  `insert into raise_media (raise_id, path) values ('${rid}', 'x.jpg')`,
+  "Bola adds media to Chi's raise (expect DENY)",
+  "deny",
+);
+await expect(C, `select status from public.submit_raise('${rid}')`, "Chi submits", (r) => r[0].status === "pending");
+await expect(
+  C,
+  `insert into raise_media (raise_id, path) values ('${rid}', 'late.jpg')`,
+  "media after submit (expect DENY)",
+  "deny",
+);
+await expect(
+  C,
+  `update raises set goal_minor=500000 where id='${rid}'`,
+  "goal change after submit (expect DENY)",
+  "deny",
+);
+await expect("anon", `select id from raises where id='${rid}'`, "anon can't see pending", (r) => r.length === 0);
+await expect(
+  ADM,
+  `select status from raises where id='${rid}'`,
+  "admin sees pending",
+  (r) => r[0]?.status === "pending",
+);
+await expect(
+  ADM,
+  `select name from raise_evidence where raise_id='${rid}'`,
+  "admin reads evidence",
+  (r) => r.length === 1,
+);
+await expect(B, `select public.review_raise('${rid}', true)`, "member approves (expect DENY)", "deny");
+await expect(
+  ADM,
+  `select public.review_raise('${rid}', false, 'short')`,
+  "reject without real reason (expect DENY)",
+  "deny",
+);
+await expect(
+  ADM,
+  `select status, reject_reason from public.review_raise('${rid}', false, 'Please add a photo of the quote.')`,
+  "admin rejects with reason",
+  (r) => r[0].status === "rejected",
+);
+await expect(C, `select title, href, type, kind from notifications`, "Chi notified of rejection", (r) =>
+  r.some((n) => n.title.includes("Changes needed")),
+);
+await expect(
+  C,
+  `insert into raise_evidence (raise_id, kind, name) values ('${rid}', 'image', 'quote-photo.jpg')`,
+  "Chi fixes rejected raise",
+);
+await expect(C, `select status from public.submit_raise('${rid}')`, "Chi resubmits", (r) => r[0].status === "pending");
+await expect(
+  ADM,
+  `select status from public.review_raise('${rid}', true)`,
+  "admin approves",
+  (r) => r[0].status === "active",
+);
+await expect(
+  "anon",
+  `select title, raised_minor, contributor_count from raises where id='${rid}'`,
+  "anon sees live raise",
+  (r) => r.length === 1 && Number(r[0].raised_minor) === 0,
+);
+await expect("anon", `select path from raise_media where raise_id='${rid}'`, "anon sees media", (r) => r.length === 1);
+await expect(
+  "anon",
+  `select label from raise_breakdown where raise_id='${rid}'`,
+  "anon sees breakdown",
+  (r) => r.length === 1,
+);
+await expect("anon", `select name from raise_evidence where raise_id='${rid}'`, "anon can't read evidence", "deny");
+await expect(
+  B,
+  `select name from raise_evidence where raise_id='${rid}'`,
+  "Bola can't read evidence",
+  (r) => r.length === 0,
+);
+await expect(
+  C,
+  `update raises set story=story || ' Thanks!' where id='${rid}' returning id`,
+  "creator polishes story on live raise",
+  (r) => r.length === 1,
+);
+await expect(
+  C,
+  `update raises set title='Completely different title' where id='${rid}'`,
+  "title change on live raise (expect DENY)",
+  "deny",
+);
+await expect(
+  C,
+  `delete from raises where id='${rid}' returning id`,
+  "delete live raise (expect [])",
+  (r) => r.length === 0,
+);
+await expect(
+  ADM,
+  `select action, reason from audit_logs where target_type='raise' order by id`,
+  "audit trail",
+  (r) => r.map((x) => x.action).join(",") === "raise.submit,raise.reject,raise.submit,raise.approve",
+);
+
+// Saves + updates notify supporters
+await expect(B, `insert into raise_saves (raise_id) values ('${rid}')`, "Bola saves the raise");
+await expect(
+  B,
+  `insert into raise_updates (raise_id, title, body) values ('${rid}', 'Hi', 'Not my raise at all')`,
+  "Bola posts update on Chi's raise (expect DENY)",
+  "deny",
+);
+await expect(
+  C,
+  `insert into raise_updates (raise_id, title, body) values ('${rid}', 'Shoot day one', 'We filmed three performers today.') returning id`,
+  "Chi posts update",
+);
+await expect(
+  B,
+  `select title, type from notifications where type='update'`,
+  "Bola notified of update",
+  (r) => r.length === 1,
+);
+await expect(
+  "anon",
+  `select title from raise_updates where raise_id='${rid}'`,
+  "anon reads updates",
+  (r) => r.length === 1,
+);
+
+// Contributions: browser can't write; totals derive from succeeded only
+await expect(
+  B,
+  `insert into contributions (raise_id, user_id, amount_minor, status) values ('${rid}', '${B}', 5000, 'succeeded')`,
+  "browser inserts contribution (expect DENY)",
+  "deny",
+);
+await db.exec(`insert into public.contributions (raise_id, user_id, amount_minor, status, psp_ref) values
+  ('${rid}', '${B}', 5000, 'succeeded', 'p1'), ('${rid}', '${B}', 2500, 'succeeded', 'p2'),
+  ('${rid}', '${ADM}', 9000, 'pending', 'p3'), ('${rid}', null, 1000, 'succeeded', 'p4');`);
+await expect(
+  "anon",
+  `select raised_minor, contributor_count from raises where id='${rid}'`,
+  "totals from succeeded only",
+  (r) => Number(r[0].raised_minor) === 8500 && r[0].contributor_count === 2,
+);
+await db.exec(`update public.contributions set status='refunded' where psp_ref='p2'`);
+await expect(
+  "anon",
+  `select raised_minor from raises where id='${rid}'`,
+  "refund lowers total",
+  (r) => Number(r[0].raised_minor) === 6000,
+);
+await expect(B, `select count(*)::int n from contributions`, "Bola sees only his own", (r) => r[0].n === 2);
+await expect(
+  C,
+  `select count(*)::int n from contributions`,
+  "creator sees succeeded on own raise",
+  (r) => r[0].n === 2,
+);
+await expect(
+  "anon",
+  `select user_id, raises_backed from public.supporter_leaderboard()`,
+  "leaderboard (named, succeeded)",
+  (r) => r.length === 1 && r[0].user_id === B,
+);
+
+// Extensions
+const dl = (await db.query(`select deadline from public.raises where id='${rid}'`)).rows[0].deadline;
+await expect(
+  B,
+  `select public.request_raise_extension('${rid}', current_date + 12, 'Not mine but trying anyway')`,
+  "Bola requests extension (expect DENY)",
+  "deny",
+);
+await expect(
+  C,
+  `select public.request_raise_extension('${rid}', current_date + 30, 'Need more time to reach people')`,
+  "extension > 7 days (expect DENY)",
+  "deny",
+);
+const [ext] = await expect(
+  C,
+  `select id, status from public.request_raise_extension('${rid}', current_date + 15, 'A festival feature brought new interest')`,
+  "Chi requests +5 days",
+  (r) => r[0].status === "pending",
+);
+await expect(
+  C,
+  `select public.request_raise_extension('${rid}', current_date + 16, 'One more time please, thanks')`,
+  "second request (expect DENY)",
+  "deny",
+);
+await expect(B, `select id from raise_extensions`, "Bola can't see extensions", (r) => r.length === 0);
+await expect(
+  C,
+  `select public.decide_raise_extension('${ext.id}', true)`,
+  "creator approves own (expect DENY)",
+  "deny",
+);
+await expect(
+  ADM,
+  `select status from public.decide_raise_extension('${ext.id}', true, 'Fair reason')`,
+  "admin approves extension",
+  (r) => r[0].status === "approved",
+);
+await expect(
+  "anon",
+  `select deadline, original_deadline from raises where id='${rid}'`,
+  "deadline moved",
+  (r) => String(r[0].original_deadline) === String(dl) && String(r[0].deadline) !== String(dl),
+);
+await expect(
+  B,
+  `select title from notifications where title like 'Deadline extended%'`,
+  "supporter notified of extension",
+  (r) => r.length === 1,
+);
+
+// Withdraw, delete drafts, cancel, close
+const [d2] = await expect(
+  C,
+  `insert into raises (title) values ('Second draft raise') returning id`,
+  "Chi starts another draft",
+);
+await expect(C, `delete from raises where id='${d2.id}' returning id`, "Chi deletes own draft", (r) => r.length === 1);
+await expect(
+  B,
+  `select public.cancel_raise('${rid}', 'Reported as misleading content')`,
+  "member cancels (expect DENY)",
+  "deny",
+);
+await db.exec(`update public.raises set deadline = current_date - 1 where id='${rid}'`);
+await expect(ADM, `select public.close_ended_raises()`, "admin calls close directly (expect DENY)", "deny");
+const closed = (await db.query(`select public.close_ended_raises() n`)).rows[0].n;
+await expect(
+  "anon",
+  `select status from raises where id='${rid}'`,
+  `close ended (closed ${closed}) → unsuccessful (6000 < 120000)`,
+  (r) => r[0].status === "unsuccessful",
+);
+await expect("anon", `select id from raises where id='${rid}'`, "ended raise still public", (r) => r.length === 1);
+
+// Storage
+await expect(
+  C,
+  `insert into storage.objects (bucket_id, name) values ('raise-media','${C}/${rid}/b.jpg')`,
+  "raise-media own folder",
+);
+await expect(
+  C,
+  `insert into storage.objects (bucket_id, name) values ('raise-media','${B}/x/b.jpg')`,
+  "raise-media other folder (expect DENY)",
+  "deny",
+);
+await expect(
+  C,
+  `insert into storage.objects (bucket_id, name) values ('raise-evidence','${C}/${rid}/q.pdf')`,
+  "evidence own folder",
+);
+await expect(
+  B,
+  `select name from storage.objects where bucket_id='raise-evidence'`,
+  "Bola can't list Chi's evidence",
+  (r) => r.length === 0,
+);
+await expect(
+  ADM,
+  `select name from storage.objects where bucket_id='raise-evidence'`,
+  "admin reads evidence files",
+  (r) => r.length === 1,
+);
+
+console.log(failures ? `\n✗ Phase 3: ${failures} assertion(s) failed` : "\n✓ Phase 3: all assertions passed");
+if (failures) process.exit(1);

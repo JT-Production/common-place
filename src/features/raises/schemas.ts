@@ -13,11 +13,12 @@ export const basicsSchema = z.object({
 
 export const fundingSchema = z
   .object({
-    currency: z.enum(["USD", "EUR", "GBP", "NGN", "KES", "GHS", "CAD"]),
+    /** USD only at launch (docs/decisions.md). */
+    currency: z.enum(["USD"]),
     goal: z.coerce
       .number({ message: "Enter a number" })
       .min(100, "Minimum target is 100")
-      .max(10_000_000, "That's above the demo limit"),
+      .max(10_000_000, "That's above the limit"),
     fundingModel: z.enum(["fixed", "flexible"]),
     flexibleOutcome: z.string().optional(),
     deadline: z.string().min(1, "Pick an end date"),
@@ -52,7 +53,14 @@ export const needSchema = z.object({
   needSummary: z.string().trim().min(20, "Describe exactly what's needed (20+ characters)"),
   substitutions: z.string().optional(),
   evidence: z
-    .array(z.object({ name: z.string(), kind: z.enum(["image", "document", "quote"]) }))
+    .array(
+      z.object({
+        name: z.string(),
+        kind: z.enum(["image", "document", "quote"]),
+        /** Private Storage path once uploaded (real-DB mode). */
+        path: z.string().optional(),
+      }),
+    )
     .min(1, "Add at least one piece of evidence"),
 });
 

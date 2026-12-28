@@ -32,7 +32,7 @@ import { useRequireAuth } from "./use-require-auth";
 import { resolveAuthor } from "@/lib/people";
 import { useDeletePost } from "./use-posts";
 import { BACKEND } from "@/config/backend";
-import { raisesService } from "@/services/raises.service";
+import { useRaise } from "@/features/raises/use-raises";
 import { getOpportunity, opportunityTypeLabels } from "@/mocks/opportunities";
 import { getInstitution } from "@/mocks/institutions";
 import { getCategory } from "@/mocks/categories";
@@ -67,7 +67,7 @@ export function PostCard({
   const isLocal = BACKEND
     ? hydrated && self?.authSource === "supabase" && post.author.id === self.id
     : hydrated && social.localPosts.some((p) => p.id === post.id);
-  const raise = post.raiseId ? raisesService.getByIdSync(post.raiseId) : null;
+  const raise = useRaise(post.raiseId);
   const opp = post.opportunityId ? getOpportunity(post.opportunityId) : undefined;
   const oppOrg = opp ? getInstitution(opp.orgId) : undefined;
   const cat = getCategory(post.categorySlug);

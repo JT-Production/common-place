@@ -25,40 +25,76 @@ import { RaiseMediaGallery } from "@/features/raises/components/media-gallery";
 import { ContributePanelActions, ReportDialog, ShareButton } from "@/features/raises/components/raise-actions";
 import { raisesService } from "@/services/raises.service";
 import { recentContributionsFor } from "@/mocks/contributions";
-import { publicRaises } from "@/mocks/raises";
 import { getCategory } from "@/mocks/categories";
 import { formatDate, formatMoney, formatNumber, relative } from "@/lib/formatters";
 import { FulfilmentTracker } from "@/features/raises/components/fulfilment-tracker";
 import { COMMONPLACE_FULFILMENT, PROOF_DEADLINE_DAYS, refundRules } from "@/config/fulfilment";
 import { PayoutTracker } from "@/features/raises/components/payout-tracker";
 import { postsByPerson } from "@/mocks/posts";
+import { BACKEND } from "@/config/backend";
+import { getRaiseBySlugServer, getServerSupabase } from "@/lib/backend/raises-server";
+import { fetchRelatedRaises, PUBLIC_STATUSES } from "@/lib/backend/raises";
+import type { RaiseWithCreator } from "@/services/types";
 
-export function generateStaticParams() {
-  return publicRaises.map((r) => ({ slug: r.slug }));
-}
+/** Real-DB mode reads through RLS with the visitor's session; demo mode uses the seeded world. */
+const loadRaise = (slug: string): Promise<RaiseWithCreator | null> =>
+  BACKEND ? getRaiseBySlugServer(slug) : raisesService.getBySlug(slug);
+
+/**
+ * Rendered per request: in real-DB mode the visitor's session decides what they can see (creators preview their
+ * own Raise in review; admins see everything), and totals/updates must be fresh. Demo pages are cheap to render.
+ */
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
-  const r = await raisesService.getBySlug((await params).slug);
+  const r = await loadRaise((await params).slug).catch(() => null);
   return r
     ? { title: r.title, description: r.excerpt, openGraph: { images: [r.image] } }
     : { title: "Raise not found" };
 }
 
-export default async function RaisePage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function RaisePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const { slug } = await params;
-  const raise = await raisesService.getBySlug(slug);
-  if (!raise || raise.status === "draft") notFound();
+  const raise = await loadRaise(slug);
+  if (!raise || (!BACKEND && raise.status === "draft")) notFound();
+  // Not public yet (draft, in review, rejected, cancelled): only the creator and admins can load it (RLS).
+  const preview = BACKEND && !PUBLIC_STATUSES.includes(raise.status);
+  const tab = BACKEND ? (await searchParams).tab : undefined;
   const cat = getCategory(raise.categorySlug);
-  const supporters = recentContributionsFor(raise.id, 8);
-  const related = raisesService.related(raise);
+  // Contributions open in Phase 4; until then no supporter list in real-DB mode.
+  const supporters = BACKEND ? [] : recentContributionsFor(raise.id, 8);
+  const related = BACKEND
+    ? await fetchRelatedRaises(await getServerSupabase(), raise).catch(() => [])
+    : raisesService.related(raise);
   const closed = raise.status !== "active";
+  /** Phase 3: live Raises can be shared and saved, but payments aren't switched on yet. */
+  const opening = BACKEND && !closed;
   const breakdownTotal = raise.breakdown.reduce((a, b) => a + b.amount, 0);
   const ext = raise.extensionRequest?.status === "approved" ? raise.extensionRequest : undefined;
-  const raisePosts = postsByPerson(raise.creatorId).filter((p) => p.raiseId === raise.id);
+  const raisePosts = BACKEND ? [] : postsByPerson(raise.creatorId).filter((p) => p.raiseId === raise.id);
 
   return (
     <>
       <div>
+        {preview && (
+          <div className="mb-5 flex gap-3 rounded-2xl bg-orange-soft p-4 text-sm" role="status">
+            <Info className="size-5 shrink-0" />
+            <p>
+              <span className="font-medium">Preview — not public.</span>{" "}
+              {raise.status === "pending"
+                ? "This Raise is waiting for review. Only you and the Commonplace team can see it."
+                : raise.status === "rejected"
+                  ? "Changes were requested. Edit it from My Raises and resubmit."
+                  : "Only you and the Commonplace team can see this page."}
+            </p>
+          </div>
+        )}
         <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-sm text-muted-foreground">
           <Link href="/raises" className="hover:text-foreground">
             Raises
@@ -113,7 +149,7 @@ export default async function RaisePage({ params }: { params: Promise<{ slug: st
                 </p>
               </div>
             )}
-            {COMMONPLACE_FULFILMENT ? (
+            {BACKEND ? null : COMMONPLACE_FULFILMENT ? (
               raise.fulfilment &&
               raise.fulfilment.stage !== "awaiting_target" && (
                 <FulfilmentTracker fulfilment={raise.fulfilment} className="mt-6" />
@@ -122,7 +158,7 @@ export default async function RaisePage({ params }: { params: Promise<{ slug: st
               <PayoutTracker raise={raise} className="mt-6" />
             )}
 
-            <Tabs defaultValue="story" className="mt-8">
+            <Tabs defaultValue={tab === "updates" ? "updates" : "story"} className="mt-8">
               <TabsList>
                 <TabsTrigger value="story">Story</TabsTrigger>
                 <TabsTrigger value="updates">
@@ -292,7 +328,12 @@ export default async function RaisePage({ params }: { params: Promise<{ slug: st
               <Card className="p-6">
                 <RaiseProgress raise={raise} size="lg" />
                 <div className="mt-6">
-                  <ContributePanelActions raiseId={raise.id} currency={raise.currency} disabled={closed} />
+                  <ContributePanelActions
+                    raiseId={raise.id}
+                    currency={raise.currency}
+                    disabled={closed}
+                    opening={opening}
+                  />
                 </div>
                 <div className="mt-4 flex items-center justify-between">
                   <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -365,8 +406,20 @@ export default async function RaisePage({ params }: { params: Promise<{ slug: st
       <div className="fixed inset-x-0 bottom-[calc(max(env(safe-area-inset-bottom),12px)+68px)] z-30 px-4 lg:hidden">
         <div className="mx-auto flex max-w-sm items-center gap-2 rounded-full border bg-background/95 p-1.5 shadow-lg backdrop-blur">
           <ShareButton title={raise.title} className="size-11 shrink-0 rounded-full" />
-          <Button asChild={!closed} variant="lime" pill className="h-11 flex-1" disabled={closed}>
-            {closed ? <span>Raise closed</span> : <Link href={`/contribute/${raise.id}`}>Contribute now</Link>}
+          <Button
+            asChild={!closed && !opening}
+            variant="lime"
+            pill
+            className="h-11 flex-1"
+            disabled={closed || opening}
+          >
+            {closed ? (
+              <span>Raise closed</span>
+            ) : opening ? (
+              <span>Contributions opening soon</span>
+            ) : (
+              <Link href={`/contribute/${raise.id}`}>Contribute now</Link>
+            )}
           </Button>
         </div>
       </div>

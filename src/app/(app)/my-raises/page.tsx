@@ -12,12 +12,15 @@ import { useMyData } from "@/features/dashboard/use-my-data";
 import { useDraft } from "@/stores/draft-store";
 import { daysLeft, formatMoney, formatNumber, percent, relative } from "@/lib/formatters";
 import type { RaiseStatus } from "@/types";
+import { BACKEND } from "@/config/backend";
+import type { LiveRaise } from "@/lib/backend/raises";
 
 const tabs: { v: RaiseStatus | "all"; label: string }[] = [
   { v: "all", label: "All" },
   { v: "active", label: "Active" },
   { v: "draft", label: "Drafts" },
   { v: "pending", label: "In review" },
+  ...(BACKEND ? [{ v: "rejected" as const, label: "Changes needed" }] : []),
   { v: "completed", label: "Funded" },
   { v: "unsuccessful", label: "Ended" },
 ];
@@ -38,7 +41,7 @@ export default function MyRaisesPage() {
           </Button>
         }
       />
-      {localDraft.savedAt && localDraft.draft.title && (
+      {!BACKEND && localDraft.savedAt && localDraft.draft.title && (
         <Link
           href="/create-raise"
           className="mt-6 flex items-center gap-3 rounded-2xl border border-dashed bg-card p-4 hover:bg-secondary"
@@ -94,7 +97,14 @@ export default function MyRaisesPage() {
                             </span>
                           )}
                         </div>
-                        <h2 className="mt-2 truncate font-sans text-base font-semibold tracking-normal">{r.title}</h2>
+                        <h2 className="mt-2 truncate font-sans text-base font-semibold tracking-normal">
+                          {r.title || "Untitled draft"}
+                        </h2>
+                        {r.status === "rejected" && (r as LiveRaise).rejectReason && (
+                          <p className="mt-1 line-clamp-2 text-xs text-destructive">
+                            Reviewer: {(r as LiveRaise).rejectReason}
+                          </p>
+                        )}
                         <div className="mt-3 flex max-w-md items-center gap-3">
                           <Progress value={percent(r.raised, r.goal)} />
                           <span className="shrink-0 text-xs font-medium tabular">{percent(r.raised, r.goal)}%</span>
@@ -105,10 +115,10 @@ export default function MyRaisesPage() {
                         </p>
                       </div>
                       <div className="flex gap-2 px-1 pb-1 sm:flex-col sm:pb-0 lg:flex-row">
-                        {r.status === "draft" ? (
+                        {r.status === "draft" || (BACKEND && r.status === "rejected") ? (
                           <Button asChild size="sm">
-                            <Link href="/create-raise">
-                              <Pencil /> Continue
+                            <Link href={BACKEND ? `/create-raise?edit=${r.id}` : "/create-raise"}>
+                              <Pencil /> {r.status === "rejected" ? "Edit & resubmit" : "Continue"}
                             </Link>
                           </Button>
                         ) : (

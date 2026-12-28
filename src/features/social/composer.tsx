@@ -12,6 +12,7 @@ import { useSocial } from "@/stores/social-store";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { categories } from "@/mocks/categories";
 import { raises } from "@/mocks/raises";
+import { useCreatorRaises } from "@/features/raises/use-raises";
 import { getInstitution } from "@/mocks/institutions";
 import { unsplash } from "@/mocks/media";
 import { profileForUser } from "@/lib/people";
@@ -44,6 +45,8 @@ export function Composer({ className, onPosted }: { className?: string; onPosted
   const fileInput = useRef<HTMLInputElement>(null);
   const create = useCreatePost();
   const live = BACKEND && user?.authSource === "supabase";
+  // Real accounts link their own live Raises from the database.
+  const liveRaises = useCreatorRaises(live ? user?.id : undefined).raises;
   // Free preview object URLs when images are removed or the composer unmounts.
   const filesRef = useRef(files);
   useEffect(() => {
@@ -86,7 +89,9 @@ export function Composer({ className, onPosted }: { className?: string; onPosted
   const authorView = org
     ? { type: "org" as const, name: org.name, avatar: org.logo }
     : { type: "person" as const, name: me.name, avatar: me.avatar };
-  const myRaises = raises.filter((r) => r.creatorId === user.creatorId && r.status === "active");
+  const myRaises = live
+    ? liveRaises.filter((r) => r.status === "active")
+    : raises.filter((r) => r.creatorId === user.creatorId && r.status === "active");
   const cat = category || (org ? "" : me.categories[0]) || categories[0]!.slug;
 
   const reset = () => {
@@ -214,7 +219,7 @@ export function Composer({ className, onPosted }: { className?: string; onPosted
           )}
           {raiseId && (
             <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1 text-xs">
-              <Rocket className="size-3.5" /> Linked: {raises.find((r) => r.id === raiseId)?.title}
+              <Rocket className="size-3.5" /> Linked: {myRaises.find((r) => r.id === raiseId)?.title}
               <button type="button" onClick={() => setRaiseId("")} aria-label="Unlink Raise" className="cursor-pointer">
                 <X className="size-3.5" />
               </button>

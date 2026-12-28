@@ -13,7 +13,7 @@ const raiseMap: Record<
   draft: { label: "Draft", tone: "neutral", Icon: FileEdit },
   completed: { label: "Funded", tone: "lime", Icon: CheckCircle2 },
   unsuccessful: { label: "Refunded", tone: "neutral", Icon: RotateCcw },
-  rejected: { label: "Not approved", tone: "danger", Icon: Ban },
+  rejected: { label: "Changes requested", tone: "danger", Icon: Ban },
   cancelled: { label: "Cancelled", tone: "neutral", Icon: XCircle },
 };
 export function RaiseStatusBadge({ status }: { status: RaiseStatus }) {
