@@ -1,6 +1,7 @@
 import { AppShell } from "@/components/layouts/app-shell";
 import { DEMO_MODE } from "@/config/demo";
 import { requireAdmin } from "@/lib/supabase/admin-guard";
+import { ClientAdminGate } from "@/features/admin/client-admin-gate";
 
 export const metadata = {
   title: { default: "Admin", template: "%s · Admin · Commonplace" },
@@ -8,7 +9,9 @@ export const metadata = {
 };
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  // Production: only real admins (checked on the server). Demo: the client-side persona gate in AppShell.
-  if (!DEMO_MODE) await requireAdmin();
-  return <AppShell variant="admin">{children}</AppShell>;
+  // Demo: the client-side persona gate in AppShell.
+  if (DEMO_MODE) return <AppShell variant="admin">{children}</AppShell>;
+  // Real accounts: verified on the server when the session cookie arrives, otherwise in the browser.
+  const admin = await requireAdmin();
+  return <AppShell variant="admin">{admin ? children : <ClientAdminGate>{children}</ClientAdminGate>}</AppShell>;
 }

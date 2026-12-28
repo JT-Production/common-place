@@ -4,7 +4,7 @@ import { DEMO_MODE } from "@/config/demo";
 
 /**
  * Refreshes the Supabase session cookie before server-rendered pages that read it (currently /admin),
- * as recommended by @supabase/ssr, and answers /admin with a 307 (signed out) or 404 (not an admin). Skipped in demo mode: the preview runs inside a cross-site iframe,
+ * as recommended by @supabase/ssr, and answers /admin with a 404 for signed-in non-admins. Skipped in demo mode: the preview runs inside a cross-site iframe,
  * where cookies set by the server are dropped and a server-side refresh would desync the browser's session.
  * Extend `matcher` when more pages read user data on the server.
  */
@@ -30,11 +30,10 @@ export async function proxy(request: NextRequest) {
   const userId = data?.claims?.sub;
 
   // Fast, correctly-coded answers for /admin (the admin layout re-checks on render as the real guard).
-  if (!userId) {
-    const signIn = new URL("/sign-in", request.url);
-    signIn.searchParams.set("next", request.nextUrl.pathname);
-    return withCookies(NextResponse.redirect(signIn), response);
-  }
+  // No session cookie on this request. Don't bounce to sign-in here: some browsers and embedded previews
+  // don't send the cookie even when the visitor is signed in, which would loop sign-in → /admin → sign-in.
+  // The admin layout falls back to a browser-side check (ClientAdminGate) that redirects if truly signed out.
+  if (!userId) return response;
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
   if (profile?.role !== "admin") {
     return withCookies(NextResponse.rewrite(new URL("/_not-found", request.url), { status: 404 }), response);

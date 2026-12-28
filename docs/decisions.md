@@ -100,3 +100,16 @@ How it's built:
 - **Ending Raises:** `close_ended_raises()` marks active Raises past their deadline `completed` (fixed: target met; flexible: anything raised) or `unsuccessful`. Schedule it daily with pg_cron (see `docs/phase-3-setup.md`).
 - **Leaderboard:** `supporter_leaderboard()` ranks people by Raises backed (counts only, never amounts; anonymous contributions excluded). It's empty until contributions open.
 - **Not in Phase 3:** payout proofs stay in the browser (`proof-store`) until payouts exist (Phase 5); admin analytics, payouts and the overview dashboard still show demo figures.
+
+## Admin gate: server check with a browser fallback
+
+Some browsers and embedded previews don't send the Supabase session cookie to the server even though the
+visitor is signed in in the browser. The old gate (`src/proxy.ts` + `requireAdmin`) then bounced admins
+back to `/sign-in?next=/admin` forever. Now:
+
+- The server still verifies the session and `profiles.role` when the cookie arrives. Signed-in non-admins get a 404.
+- With no cookie, `/admin` renders through `ClientAdminGate`, which checks `auth.getUser()` and the role in the
+  browser. Signed out goes to sign-in; non-admins see "permission denied". The Raise review page also loads in
+  the browser in that case (`RaiseReviewClient`).
+- The real protection for admin data is unchanged: RLS and the `is_admin()` checks inside the admin RPCs.
+- After sign-in, admins with no `?next=` land on `/admin`.
