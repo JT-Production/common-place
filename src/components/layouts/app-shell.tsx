@@ -99,6 +99,8 @@ export function AppShell({ children, variant = "app" }: { children: React.ReactN
     else if (pathname === "/profile" || pathname === "/profile/edit") redirectTo = "/workspace/profile";
     else if (pathname === "/create-raise" || pathname === "/my-raises") redirectTo = "/workspace";
   }
+  // Admins don't have a member dashboard (their nav has no "Your dashboard" group): send them to the console.
+  if (hydrated && user?.role === "admin" && pathname === "/dashboard") redirectTo = "/admin";
   // The workspace is for institution accounts only.
   if (hydrated && user && variant === "workspace" && user.accountType !== "institution")
     redirectTo = user.role === "admin" ? "/admin/institutions" : "/dashboard";

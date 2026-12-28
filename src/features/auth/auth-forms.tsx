@@ -6,7 +6,7 @@ import type { EmailOtpType } from "@supabase/supabase-js";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AlertCircle, Building2, Eye, EyeOff, Loader2, MailCheck, Shield, UserRound } from "lucide-react";
-import { afterAuth, safeNext, withNext } from "@/lib/redirect";
+import { afterAuth, goAfterAuth, safeNext, withNext } from "@/lib/redirect";
 import { getSupabase, isFramed, isSupabaseConfigured } from "@/lib/supabase/client";
 import { useAuthProviders } from "@/lib/supabase/providers";
 import { useCaptcha } from "@/components/shared/captcha";
@@ -177,7 +177,7 @@ export function SignInForm({ next }: { next?: string }) {
     const user = await loadAppUser(sb, data.user);
     setAuthUser(user);
     toast.success(`Welcome back, ${user.name.split(" ")[0]}`);
-    router.push(afterAuth(user, next));
+    goAfterAuth(router, afterAuth(user, next));
   });
 
   return (
@@ -332,7 +332,7 @@ export function SignUpForm({ next, type }: { next?: string; type?: string }) {
               // Email confirmation is turned off in Supabase: the user is signed in straight away.
               const user = await loadAppUser(sb, data.user);
               setAuthUser(user);
-              router.push(afterAuth(user, target));
+              goAfterAuth(router, afterAuth(user, target));
               return;
             }
             // Branded email links point at the Site URL without `next`; remember it for the callback.
@@ -489,7 +489,7 @@ function ConfirmEmail({ email, next }: { email: string; next?: string }) {
 
   // Confirmed in another tab of this browser? Supabase shares the session, so carry on here too.
   useEffect(() => {
-    if (user?.authSource === "supabase") router.replace(afterAuth(user, target));
+    if (user?.authSource === "supabase") goAfterAuth(router, afterAuth(user, target), true);
   }, [user, router, target]);
 
   useEffect(() => {
@@ -527,7 +527,7 @@ function ConfirmEmail({ email, next }: { email: string; next?: string }) {
     const appUser = await loadAppUser(sb, data.user);
     setAuthUser(appUser);
     toast.success("Email confirmed");
-    router.push(afterAuth(appUser, target));
+    goAfterAuth(router, afterAuth(appUser, target));
   };
 
   return (
@@ -796,7 +796,7 @@ export function ResetPasswordForm() {
             return;
           }
           toast.success("Password updated", { description: "You're signed in with your new password." });
-          router.push(afterAuth(user, null));
+          goAfterAuth(router, afterAuth(user, null));
         })}
         noValidate
         className="space-y-4"
@@ -893,7 +893,7 @@ export function AuthCallback() {
       const user = await loadAppUser(sb, session.user);
       if (cancelled) return;
       setAuthUser(user);
-      router.replace(afterAuth(user, next));
+      goAfterAuth(router, afterAuth(user, next), true);
     })();
     return () => {
       cancelled = true;
