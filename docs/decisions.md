@@ -101,15 +101,19 @@ How it's built:
 - **Leaderboard:** `supporter_leaderboard()` ranks people by Raises backed (counts only, never amounts; anonymous contributions excluded). It's empty until contributions open.
 - **Not in Phase 3:** payout proofs stay in the browser (`proof-store`) until payouts exist (Phase 5); admin analytics, payouts and the overview dashboard still show demo figures.
 
-## Admin gate: server check with a browser fallback
+## Admin console has its own sign-in
 
-Some browsers and embedded previews don't send the Supabase session cookie to the server even though the
-visitor is signed in in the browser. The old gate (`src/proxy.ts` + `requireAdmin`) then bounced admins
-back to `/sign-in?next=/admin` forever. Now:
+`/admin` is the admin's front door, separate from the member sign-in (`/sign-in`):
 
-- The server still verifies the session and `profiles.role` when the cookie arrives. Signed-in non-admins get a 404.
-- With no cookie, `/admin` renders through `ClientAdminGate`, which checks `auth.getUser()` and the role in the
-  browser. Signed out goes to sign-in; non-admins see "permission denied". The Raise review page also loads in
-  the browser in that case (`RaiseReviewClient`).
+- A verified admin (checked on the server by `isServerAdmin` when the session cookie arrives) goes straight
+  into the console.
+- Everyone else gets a standalone **Admin sign-in** page (`AdminAccess`), with no member sidebar or navigation.
+  It re-checks the session and `profiles.role` in the browser, which also covers admins whose cookie doesn't
+  reach the server (some browsers and embedded previews).
+- A member who signs in there is signed straight back out with "This account doesn't have admin access".
+  A member who is already signed in sees "You're signed in as … which isn't an admin account", with
+  "Sign in with an admin account" and "Back to Commonplace".
+- The member sign-in never sends members to `/admin`, even with a stale `next=/admin`. Admins who sign in there
+  land on `/admin`.
+- `src/proxy.ts` only refreshes the session cookie. It no longer redirects or returns 404s.
 - The real protection for admin data is unchanged: RLS and the `is_admin()` checks inside the admin RPCs.
-- After sign-in, admins with no `?next=` land on `/admin`.

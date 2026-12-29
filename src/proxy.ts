@@ -3,9 +3,10 @@ import { createServerClient } from "@supabase/ssr";
 import { DEMO_MODE } from "@/config/demo";
 
 /**
- * Refreshes the Supabase session cookie before server-rendered pages that read it (currently /admin),
- * as recommended by @supabase/ssr, and answers /admin with a 404 for signed-in non-admins. Skipped in demo mode: the preview runs inside a cross-site iframe,
- * where cookies set by the server are dropped and a server-side refresh would desync the browser's session.
+ * Refreshes the Supabase session cookie before server-rendered pages that read it (currently /admin), as
+ * recommended by @supabase/ssr. It doesn't redirect: /admin decides for itself (admins see the console,
+ * everyone else the separate admin sign-in page — see src/app/admin/layout.tsx).
+ * Skipped in demo mode, where the session lives only in the browser.
  * Extend `matcher` when more pages read user data on the server.
  */
 export async function proxy(request: NextRequest) {
@@ -26,25 +27,8 @@ export async function proxy(request: NextRequest) {
     },
   });
   // Validates the JWT and refreshes it if expired. Don't put code between client creation and this call.
-  const { data } = await supabase.auth.getClaims();
-  const userId = data?.claims?.sub;
-
-  // Fast, correctly-coded answers for /admin (the admin layout re-checks on render as the real guard).
-  // No session cookie on this request. Don't bounce to sign-in here: some browsers and embedded previews
-  // don't send the cookie even when the visitor is signed in, which would loop sign-in → /admin → sign-in.
-  // The admin layout falls back to a browser-side check (ClientAdminGate) that redirects if truly signed out.
-  if (!userId) return response;
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
-  if (profile?.role !== "admin") {
-    return withCookies(NextResponse.rewrite(new URL("/_not-found", request.url), { status: 404 }), response);
-  }
+  await supabase.auth.getClaims();
   return response;
-}
-
-/** Carries refreshed session cookies over to a redirect/rewrite response. */
-function withCookies(target: NextResponse, source: NextResponse) {
-  source.cookies.getAll().forEach((c) => target.cookies.set(c));
-  return target;
 }
 
 export const config = { matcher: ["/admin/:path*"] };

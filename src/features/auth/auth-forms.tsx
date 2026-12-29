@@ -25,7 +25,7 @@ import type { z } from "zod";
 
 const wait = (ms = 700) => new Promise((r) => setTimeout(r, ms));
 
-function FormAlert({ children }: { children: React.ReactNode }) {
+export function FormAlert({ children }: { children: React.ReactNode }) {
   return (
     <div
       role="alert"
@@ -37,7 +37,7 @@ function FormAlert({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Heading({ title, sub }: { title: string; sub: React.ReactNode }) {
+export function Heading({ title, sub }: { title: string; sub: React.ReactNode }) {
   return (
     <div className="mb-8">
       <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
@@ -46,7 +46,7 @@ function Heading({ title, sub }: { title: string; sub: React.ReactNode }) {
   );
 }
 
-function PasswordInput(props: React.ComponentProps<"input">) {
+export function PasswordInput(props: React.ComponentProps<"input">) {
   const [show, setShow] = useState(false);
   return (
     <div className="relative">

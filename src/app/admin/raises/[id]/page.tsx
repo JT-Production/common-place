@@ -25,7 +25,7 @@ export default async function RaiseReviewPage({ params }: { params: Promise<{ id
   const {
     data: { user },
   } = await sb.auth.getUser();
-  // No session cookie reached the server (see ClientAdminGate): load the Raise in the browser instead.
+  // No session cookie reached the server (see AdminAccess): load the Raise in the browser instead.
   if (!user) return <RaiseReviewClient id={id} />;
   const raise = await getRaiseByIdServer(id);
   if (!raise) notFound();
