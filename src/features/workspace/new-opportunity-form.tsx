@@ -15,7 +15,7 @@ import { useOrgData } from "./use-org-data";
 import { opportunityTypeLabels } from "@/mocks/opportunities";
 import { categories } from "@/mocks/categories";
 import { unsplash } from "@/mocks/media";
-import { TODAY } from "@/lib/formatters";
+import { now } from "@/lib/formatters";
 import type { CurrencyCode, Opportunity, OpportunityType } from "@/types";
 
 const lines = (s: string) =>
@@ -78,8 +78,8 @@ export function NewOpportunityForm() {
       currency: "USD",
       remote: true,
       applyOnPlatform: true,
-      opensAt: iso(TODAY),
-      closesAt: iso(new Date(+TODAY + 30 * 864e5)),
+      opensAt: iso(now()),
+      closesAt: iso(new Date(+now() + 30 * 864e5)),
       category: "",
       eligibility: "",
       documents: "",

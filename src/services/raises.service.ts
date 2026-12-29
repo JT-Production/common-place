@@ -5,7 +5,7 @@
  */
 import { raises, publicRaises } from "@/mocks/raises";
 import { getCreator } from "@/mocks/creators";
-import { TODAY } from "@/lib/formatters";
+import { now } from "@/lib/formatters";
 import type { Paginated, RaiseQuery, RaiseWithCreator } from "./types";
 import type { Raise } from "@/types";
 import { BACKEND } from "@/config/backend";
@@ -21,7 +21,7 @@ const sb = () => (BACKEND ? getSupabase() : null);
 const demo = <T>(v: T, empty: T): T => (BACKEND ? empty : v);
 
 const withCreator = (r: Raise): RaiseWithCreator => ({ ...r, creator: getCreator(r.creatorId)! });
-const momentum = (r: Raise) => r.contributors / Math.max(1, (+TODAY - +new Date(r.createdAt)) / 86400000);
+const momentum = (r: Raise) => r.contributors / Math.max(1, (+now() - +new Date(r.createdAt)) / 86400000);
 
 export function queryRaises(query: RaiseQuery = {}): Paginated<RaiseWithCreator> {
   const { q, category, sort = "trending", status = "active", page = 1, pageSize = 9 } = query;

@@ -13,7 +13,7 @@ import {
 import { getInstitution } from "@/mocks/institutions";
 import { getSource } from "@/mocks/external-opportunities";
 import { getCategory } from "@/mocks/categories";
-import { TODAY } from "@/lib/formatters";
+import { now } from "@/lib/formatters";
 import { opportunityValue } from "./format";
 import type {
   Creator,
@@ -120,7 +120,7 @@ export function fromExternal(
   const src = l.source ?? getSource(l.sourceId);
   const availability = check?.availability ?? l.availability;
   const lastCheckedAt = check?.checkedAt ?? l.lastCheckedAt;
-  const passed = l.closesAt ? differenceInCalendarDays(new Date(l.closesAt), TODAY) < 0 : false;
+  const passed = l.closesAt ? differenceInCalendarDays(new Date(l.closesAt), now()) < 0 : false;
   const status: FeedStatus =
     availability === "unavailable" ? "unavailable" : availability === "expired" || passed ? "expired" : "open";
   return {
@@ -143,7 +143,7 @@ export function fromExternal(
     status,
     source: { name: src?.name ?? "External source", domain: src?.domain, url: l.url },
     lastCheckedAt,
-    stale: differenceInCalendarDays(TODAY, new Date(lastCheckedAt)) > STALE_AFTER_DAYS,
+    stale: differenceInCalendarDays(now(), new Date(lastCheckedAt)) > STALE_AFTER_DAYS,
     categorySlugs: l.categorySlugs,
     skills: l.skills ?? [],
   };
@@ -189,7 +189,7 @@ export const isOpen = (i: FeedItem) => i.status === "open";
 
 /** Days until the deadline (null = rolling / not stated). */
 export const daysToDeadline = (i: FeedItem) =>
-  i.closesAt ? differenceInCalendarDays(new Date(i.closesAt), TODAY) : null;
+  i.closesAt ? differenceInCalendarDays(new Date(i.closesAt), now()) : null;
 
 /* ───────────── Personalisation ───────────── */
 
@@ -230,7 +230,7 @@ export function personalise(item: FeedItem, s: Signals) {
   if (item.remote) score += 0.5;
   const d = daysToDeadline(item);
   if (d !== null && d >= 0 && d <= 14) score += 0.5;
-  if (differenceInCalendarDays(TODAY, new Date(item.postedAt)) <= 7) score += 0.5;
+  if (differenceInCalendarDays(now(), new Date(item.postedAt)) <= 7) score += 0.5;
   if (!isOpen(item)) score -= 10;
   return { score, reasons: reasons.slice(0, 2) };
 }

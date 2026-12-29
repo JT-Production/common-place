@@ -121,14 +121,21 @@ export function useAdminRaiseQueue(enabled: boolean) {
     queryKey: ["raises", "admin-queue"],
     queryFn: async () => {
       const c = sb();
-      const [r, e] = await Promise.all([
+      const [r, e, rep, t] = await Promise.all([
         c.from("raises").select("id", { count: "exact", head: true }).eq("status", "pending"),
         c.from("raise_extensions").select("id", { count: "exact", head: true }).eq("status", "pending"),
+        c.from("content_reports").select("id", { count: "exact", head: true }).in("status", ["open", "investigating"]),
+        c.from("support_tickets").select("id", { count: "exact", head: true }).eq("status", "open"),
       ]);
-      return { reviews: r.count ?? 0, extensions: e.count ?? 0 };
+      return { reviews: r.count ?? 0, extensions: e.count ?? 0, reports: rep.count ?? 0, tickets: t.count ?? 0 };
     },
     enabled: BACKEND && enabled,
     staleTime: 30_000,
   });
-  return { reviews: q.data?.reviews || undefined, extensions: q.data?.extensions || undefined };
+  return {
+    reviews: q.data?.reviews || undefined,
+    extensions: q.data?.extensions || undefined,
+    reports: q.data?.reports || undefined,
+    tickets: q.data?.tickets || undefined,
+  };
 }

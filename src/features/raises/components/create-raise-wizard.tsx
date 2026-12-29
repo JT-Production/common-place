@@ -51,7 +51,7 @@ import {
 } from "@/lib/backend/raises";
 import { useDraft } from "@/stores/draft-store";
 import { useSession } from "@/stores/session-store";
-import { formatDate, formatMoney, relative, TODAY } from "@/lib/formatters";
+import { formatDate, formatMoney, relative, now } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import type { ZodType } from "zod";
 import type { CurrencyCode } from "@/types";
@@ -67,8 +67,8 @@ const STEPS = [
   "Requirements",
   "Review",
 ];
-const defaultDeadline = new Date(+TODAY + RECOMMENDED_DURATION_DAYS * 864e5).toISOString().slice(0, 10);
-const minDeadline = new Date(+TODAY + 864e5).toISOString().slice(0, 10);
+const defaultDeadline = new Date(+now() + RECOMMENDED_DURATION_DAYS * 864e5).toISOString().slice(0, 10);
+const minDeadline = new Date(+now() + 864e5).toISOString().slice(0, 10);
 
 const empty: RaiseDraft = {
   categorySlug: "",

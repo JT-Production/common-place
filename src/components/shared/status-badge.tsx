@@ -90,6 +90,9 @@ const generic: Record<string, "success" | "warning" | "info" | "neutral" | "dang
   probation: "warning",
   duplicate: "neutral",
   actioned: "success",
+  replied: "info",
+  admin: "info",
+  onboarding: "neutral",
   // MVP payouts & proof
   awaiting_proof: "info",
   proof_posted: "warning",

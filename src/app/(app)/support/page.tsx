@@ -6,10 +6,13 @@ import { StatusPill } from "@/components/shared/status-badge";
 import { tickets, disputes } from "@/mocks/admin";
 import { getRaiseById } from "@/mocks/raises";
 import { formatDate, formatMoney } from "@/lib/formatters";
+import { BACKEND } from "@/config/backend";
+import { LiveSupportPage } from "@/features/support/live-support";
 
 export const metadata = { title: "Support" };
 
 export default function SupportPage() {
+  if (BACKEND) return <LiveSupportPage />;
   const mine = tickets.filter((t) => t.requester === "Tobi Adeyemi");
   const myDisputes = disputes.filter((d) => d.opener === "Tobi Adeyemi");
   return (

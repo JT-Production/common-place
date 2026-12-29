@@ -7,7 +7,7 @@ const stub = `
 create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
 grant usage on schema public to anon, authenticated, service_role;
 create schema auth; grant usage on schema auth to anon, authenticated;
-create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb default '{}', created_at timestamptz default now());
+create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb default '{}', created_at timestamptz default now(), last_sign_in_at timestamptz);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 grant execute on function auth.uid() to anon, authenticated;
 create schema storage; grant usage on schema storage to anon, authenticated;
@@ -24,6 +24,7 @@ for (const f of [
   "0003_opportunity_feed.sql",
   "0004_social.sql",
   "0005_raises.sql",
+  "0006_admin_support.sql",
 ]) {
   try {
     await db.exec(fs.readFileSync(M + f, "utf8"));
@@ -34,7 +35,13 @@ for (const f of [
   }
 }
 // re-run safety
-for (const f of ["0002_phase0.sql", "0003_opportunity_feed.sql", "0004_social.sql", "0005_raises.sql"]) {
+for (const f of [
+  "0002_phase0.sql",
+  "0003_opportunity_feed.sql",
+  "0004_social.sql",
+  "0005_raises.sql",
+  "0006_admin_support.sql",
+]) {
   try {
     await db.exec(fs.readFileSync(M + f, "utf8"));
     console.log("RERUN OK", f);
@@ -96,7 +103,7 @@ await as(
   `insert into opportunity_sources (name,domain,homepage,method,basis) values ('X','x.org','https://x.org','manual','Written permission from X') returning id`,
   "member creates source (expect DENY)",
 );
-const src = await as(
+await as(
   ADM,
   `insert into opportunity_sources (id,name,domain,homepage,method,basis,status) values ('src-test','GrantHub','granthub.org','https://granthub.org','manual','Written permission from GrantHub','trusted') returning id`,
   "admin creates source",
@@ -605,4 +612,176 @@ await expect(
 );
 
 console.log(failures ? `\n✗ Phase 3: ${failures} assertion(s) failed` : "\n✓ Phase 3: all assertions passed");
+
+/* ───────────── 0006: admin console + support (asserted) ───────────── */
+T("0006 admin + support");
+const before = failures;
+const D = "55555555-5555-5555-5555-555555555555"; // Ada deleted her account earlier: use a fresh member
+await db.exec(`insert into auth.users (id,email,raw_user_meta_data) values ('${D}','d@x.com','{"name":"Dayo"}');
+  update public.profiles set username='dayo' where id='${D}';`);
+// Support tickets
+const [{ open_support_ticket: tid }] = await expect(
+  D,
+  `select open_support_ticket('account', 'Cannot change my email', 'I tried to change my email twice and nothing happened.')`,
+  "Dayo opens a ticket",
+);
+await expect(
+  D,
+  `select open_support_ticket('account', 'Short', 'too short')`,
+  "message too short (expect DENY)",
+  "deny",
+);
+await expect(
+  "anon",
+  `select open_support_ticket('other', 'Hello there', 'Anonymous visitors should not open tickets.')`,
+  "anon opens ticket (expect DENY)",
+  "deny",
+);
+await expect(
+  D,
+  `insert into support_tickets (category, subject) values ('other', 'Direct insert')`,
+  "direct insert (expect DENY)",
+  "deny",
+);
+await expect(
+  D,
+  `select ref, status from support_tickets`,
+  "Dayo sees her ticket",
+  (r) => r.length === 1 && r[0].ref >= 1001,
+);
+await expect(B, `select * from support_tickets`, "Bola can't see it", (r) => r.length === 0);
+await expect(B, `select reply_support_ticket('${tid}', 'Sneaky reply')`, "Bola replies (expect DENY)", "deny");
+await expect(ADM, `select reply_support_ticket('${tid}', 'Thanks, we have fixed it on our side.')`, "admin replies");
+await expect(
+  D,
+  `select status from support_tickets where id='${tid}'`,
+  "status awaiting_reply",
+  (r) => r[0].status === "awaiting_reply",
+);
+await expect(
+  D,
+  `select from_staff from support_messages where ticket_id='${tid}' order by created_at`,
+  "Dayo sees 2 messages, 2nd from staff",
+  (r) => r.length === 2 && r[1].from_staff === true,
+);
+await expect(
+  D,
+  `select kind, title, href from notifications where kind='support'`,
+  "Dayo notified of the reply",
+  (r) => r.length === 1 && r[0].href === `/support/${tid}`,
+);
+await expect(D, `select reply_support_ticket('${tid}', 'Works now, thank you!')`, "Dayo replies");
+await expect(
+  D,
+  `select status from support_tickets where id='${tid}'`,
+  "status back to open",
+  (r) => r[0].status === "open",
+);
+await expect(ADM, `select set_support_ticket_status('${tid}', 'resolved')`, "admin resolves");
+await expect(ADM, `select action from audit_logs where target_type='support_ticket'`, "resolve audited", (r) =>
+  r.some((x) => x.action === "support.resolved"),
+);
+await expect(
+  B,
+  `select set_support_ticket_status('${tid}', 'open')`,
+  "Bola reopens Dayo's ticket (expect DENY)",
+  "deny",
+);
+
+// Users
+await expect(D, `select * from admin_list_users()`, "member lists users (expect DENY)", "deny");
+await expect(
+  ADM,
+  `select email, raises_count from admin_list_users()`,
+  "admin lists users with email",
+  (r) => r.length >= 4 && r.some((x) => x.email === "d@x.com"),
+);
+await expect(
+  ADM,
+  `select name from admin_list_users('${B}')`,
+  "admin gets one user",
+  (r) => r.length === 1 && r[0].name === "Bola G",
+);
+await expect(
+  D,
+  `select admin_set_user_status('${B}', 'suspended', 'Spamming posts')`,
+  "member suspends (expect DENY)",
+  "deny",
+);
+await expect(D, `update profiles set status='suspended' where id='${B}'`, "direct status update (expect DENY)", "deny");
+await expect(
+  ADM,
+  `select admin_set_user_status('${ADM}', 'suspended', 'Testing self')`,
+  "admin suspends self (expect DENY)",
+  "deny",
+);
+await expect(ADM, `select admin_set_user_status('${B}', 'restricted', 'x')`, "reason too short (expect DENY)", "deny");
+await expect(ADM, `select admin_set_user_status('${B}', 'restricted', 'Repeated spam links')`, "admin restricts Bola");
+await expect(B, `insert into posts (body) values ('still here?')`, "restricted Bola posts (expect DENY)", "deny");
+await expect(
+  B,
+  `select title from notifications where kind='account'`,
+  "Bola notified",
+  (r) => r.length === 1 && /restricted/.test(r[0].title),
+);
+await expect(ADM, `select admin_set_user_status('${B}', 'active', 'Appeal accepted')`, "admin reinstates");
+await expect(
+  ADM,
+  `select action, reason from audit_logs where target_type='user' order by id`,
+  "user actions audited",
+  (r) => r.map((x) => x.action).join() === "user.restricted,user.reinstated",
+);
+await expect(ADM, `select admin_set_verification('${D}', true)`, "admin verifies Dayo");
+await expect(
+  D,
+  `select verification from profiles where id='${D}'`,
+  "Dayo verified",
+  (r) => r[0].verification === "verified",
+);
+await expect(ADM, `select admin_set_verification('${D}', false)`, "decline without reason (expect DENY)", "deny");
+
+// Reports
+const [rep] = await expect(
+  B,
+  `insert into content_reports (target_type, target_id, reason) values ('raise', '${rid}', 'Misleading') returning id`,
+  "Bola reports a Raise",
+);
+await expect(
+  ADM,
+  `update content_reports set status='dismissed' where id='${rep.id}'`,
+  "direct report update (expect DENY)",
+  "deny",
+);
+await expect(
+  D,
+  `select admin_update_report('${rep.id}', 'investigating')`,
+  "member updates report (expect DENY)",
+  "deny",
+);
+await expect(ADM, `select admin_update_report('${rep.id}', 'investigating')`, "admin investigates");
+await expect(ADM, `select admin_update_report('${rep.id}', 'actioned')`, "action without note (expect DENY)", "deny");
+await expect(
+  ADM,
+  `select admin_update_report('${rep.id}', 'actioned', 'Asked creator to fix the story')`,
+  "admin actions report",
+);
+await expect(
+  ADM,
+  `select status, resolution, resolved_by is not null as by from content_reports where id='${rep.id}'`,
+  "report resolved",
+  (r) => r[0].status === "actioned" && r[0].by,
+);
+
+// Metrics
+await expect(D, `select admin_metrics()`, "member metrics (expect DENY)", "deny");
+await expect(
+  ADM,
+  `select admin_metrics(14) as m`,
+  "admin metrics",
+  (r) => r[0].m.daily.length === 14 && r[0].m.totals.members >= 4 && r[0].m.totals.open_tickets === 0,
+);
+
+console.log(
+  failures > before ? `\n✗ 0006: ${failures - before} assertion(s) failed` : "\n✓ 0006: all assertions passed",
+);
 if (failures) process.exit(1);

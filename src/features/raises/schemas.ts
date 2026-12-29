@@ -1,7 +1,5 @@
 import { z } from "zod";
-import { TODAY } from "@/lib/formatters";
-
-const TODAY_ISO = TODAY.toISOString().slice(0, 10);
+import { todayIso } from "@/lib/formatters";
 
 /** Validation for each step of Create a Raise. Steps validate only their own fields. */
 export const basicsSchema = z.object({
@@ -27,7 +25,7 @@ export const fundingSchema = z
     path: ["flexibleOutcome"],
     message: "Explain what a partial amount still achieves (20+ characters)",
   })
-  .refine((v) => !v.deadline || v.deadline > TODAY_ISO, {
+  .refine((v) => !v.deadline || v.deadline > todayIso(), {
     path: ["deadline"],
     message: "The deadline must be in the future",
   });

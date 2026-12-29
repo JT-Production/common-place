@@ -172,7 +172,8 @@ export function AppShell({ children, variant = "app" }: { children: React.ReactN
   const badges: Record<string, number | undefined> = {
     "/notifications": sessionUser ? unread : undefined,
     "/admin/raises": BACKEND ? liveQueue.reviews : pendingReviews,
-    "/admin/reports": BACKEND ? undefined : openReports,
+    "/admin/reports": BACKEND ? liveQueue.reports : openReports,
+    ...(BACKEND ? { "/admin/support": liveQueue.tickets } : {}),
     "/admin/extensions": BACKEND ? liveQueue.extensions : pendingExtensions,
     "/admin/fulfilment": BACKEND ? undefined : COMMONPLACE_FULFILMENT ? awaitingVendor : proofsToReview,
     "/workspace/applications": newApplications,

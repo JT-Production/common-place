@@ -61,7 +61,7 @@ export function ReportDialog({
   target,
 }: {
   /** Database target: when set (and a real account is signed in), the report is stored in content_reports. */
-  target?: { type: "post" | "comment" | "profile"; id: string };
+  target?: { type: "post" | "comment" | "profile" | "raise"; id: string };
   targetLabel: string;
   kind?: ReportKind;
   /** Custom trigger element (defaults to a small "Report this …" link). Pass `null` when controlled. */
@@ -126,6 +126,10 @@ export function ReportDialog({
             const sb = BACKEND ? getSupabase() : null;
             const user = useSession.getState().user;
             const live = !!(sb && target && isUuid(target.id) && user?.authSource === "supabase");
+            if (sb && target && user?.authSource !== "supabase") {
+              toast.error("Sign in to report", { description: "Reports are tied to an account so we can follow up." });
+              return;
+            }
             if (live) {
               setSending(true);
               try {

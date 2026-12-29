@@ -16,7 +16,7 @@ export type Persona = "member" | "admin" | "institution";
 const personas: Record<Persona, User> = { member: demoMember, admin: demoAdmin, institution: demoInstitution };
 import { toast } from "sonner";
 import { demoAdmin, demoInstitution, demoMember } from "@/mocks/users";
-import { TODAY } from "@/lib/formatters";
+import { now } from "@/lib/formatters";
 import { toUsername } from "@/lib/username";
 import { getSupabase } from "@/lib/supabase/client";
 import { saveProfile, type ProfileWrite } from "@/lib/supabase/auth";
@@ -121,7 +121,7 @@ export const useSession = create<SessionState>()(
             verification: "unverified",
             status: "active",
             country: "",
-            joinedAt: TODAY.toISOString(),
+            joinedAt: now().toISOString(),
             // Institutions complete their organisation profile + verification in the workspace instead.
             onboarded: accountType === "institution",
             newAccount: true,

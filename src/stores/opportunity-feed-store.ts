@@ -9,7 +9,7 @@
  */
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { TODAY } from "@/lib/formatters";
+import { now } from "@/lib/formatters";
 import { BACKEND } from "@/config/backend";
 import { getSupabase } from "@/lib/supabase/client";
 import { sendFeedEvent } from "@/lib/backend/feed";
@@ -46,7 +46,7 @@ type FeedState = {
 
 const MAX_EVENTS = 1000;
 /** Mock-world clock, so "checked" dates line up with the seeded data. */
-const now = () => TODAY.toISOString();
+const nowIso = () => now().toISOString();
 
 export const useOpportunityFeed = create<FeedState>()(
   persist(
@@ -63,13 +63,14 @@ export const useOpportunityFeed = create<FeedState>()(
       addSource: (src) => set((s) => ({ localSources: [src, ...s.localSources] })),
       addListing: (l) => set((s) => ({ localListings: [l, ...s.localListings] })),
       decide: (id, decision, reason) =>
-        set((s) => ({ review: { ...s.review, [id]: { decision, reason, at: now() } } })),
-      check: (id, availability) => set((s) => ({ checks: { ...s.checks, [id]: { availability, checkedAt: now() } } })),
+        set((s) => ({ review: { ...s.review, [id]: { decision, reason, at: nowIso() } } })),
+      check: (id, availability) =>
+        set((s) => ({ checks: { ...s.checks, [id]: { availability, checkedAt: nowIso() } } })),
       remove: (id) => set((s) => ({ removed: s.removed.includes(id) ? s.removed : [...s.removed, id] })),
       restore: (id) => set((s) => ({ removed: s.removed.filter((x) => x !== id) })),
       setSourceStatus: (id, status) => set((s) => ({ sourceStatus: { ...s.sourceStatus, [id]: status } })),
       report: (r) =>
-        set((s) => ({ reports: [{ ...r, id: `lr-${Date.now().toString(36)}`, at: now() }, ...s.reports] })),
+        set((s) => ({ reports: [{ ...r, id: `lr-${Date.now().toString(36)}`, at: nowIso() }, ...s.reports] })),
       resolveReport: (id, status) => set((s) => ({ reportStatus: { ...s.reportStatus, [id]: status } })),
       track: (t, id, external) => {
         // One "visit" per browser per day keeps visit counts meaningful.

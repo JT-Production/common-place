@@ -6,10 +6,13 @@ import { raises } from "@/mocks/raises";
 import { users } from "@/mocks/users";
 import { categories } from "@/mocks/categories";
 import { formatNumber, percent } from "@/lib/formatters";
+import { BACKEND } from "@/config/backend";
+import { LiveAnalytics } from "@/features/admin/admin-live";
 
 export const metadata = { title: "Analytics" };
 
 export default function AdminAnalyticsPage() {
+  if (BACKEND) return <LiveAnalytics />;
   const pub = raises.filter((r) => r.status === "active" || r.status === "completed" || r.status === "unsuccessful");
   const ended = raises.filter((r) => r.status === "completed" || r.status === "unsuccessful");
   const successRate = ended.length

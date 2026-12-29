@@ -16,7 +16,7 @@ import { useCreatorRaises } from "@/features/raises/use-raises";
 import { getInstitution } from "@/mocks/institutions";
 import { unsplash } from "@/mocks/media";
 import { profileForUser } from "@/lib/people";
-import { TODAY } from "@/lib/formatters";
+import { now } from "@/lib/formatters";
 import { withNext } from "@/lib/redirect";
 import type { Post } from "@/types";
 import { cn } from "@/lib/utils";
@@ -150,7 +150,7 @@ export function Composer({ className, onPosted }: { className?: string; onPosted
       raiseId: raiseId || undefined,
       categorySlug: cat,
       tags,
-      date: TODAY.toISOString(),
+      date: now().toISOString(),
       likes: 0,
       comments: 0,
       reposts: 0,

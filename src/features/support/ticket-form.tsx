@@ -11,11 +11,14 @@ import { FormField } from "@/components/shared/form-field";
 import { myContributions } from "@/mocks/contributions";
 import { getRaiseById } from "@/mocks/raises";
 import { formatMoney } from "@/lib/formatters";
+import { BACKEND } from "@/config/backend";
+import { getSupabase } from "@/lib/supabase/client";
+import { openTicket, TICKET_CATEGORIES, type TicketCategory } from "@/lib/backend/admin";
 
 const ticketSchema = z.object({
   category: z.string().min(1, "Choose a category"),
-  subject: z.string().trim().min(5, "Add a subject"),
-  message: z.string().trim().min(20, "Describe the issue (20+ characters)"),
+  subject: z.string().trim().min(5, "Add a subject").max(120, "Keep the subject under 120 characters"),
+  message: z.string().trim().min(20, "Describe the issue (20+ characters)").max(4000, "Keep it under 4,000 characters"),
 });
 const disputeSchema = z.object({
   contribution: z.string().min(1, "Choose a contribution"),
@@ -33,7 +36,17 @@ export function TicketForm() {
   return (
     <form
       noValidate
-      onSubmit={handleSubmit(async () => {
+      onSubmit={handleSubmit(async (v) => {
+        if (BACKEND) {
+          try {
+            const id = await openTicket(getSupabase()!, v.category as TicketCategory, v.subject, v.message);
+            toast.success("Ticket sent", { description: "We'll reply here and notify you." });
+            router.push(`/support/${id}`);
+          } catch (e) {
+            toast.error((e as Error).message);
+          }
+          return;
+        }
         await new Promise((r) => setTimeout(r, 700));
         toast.success("Ticket created (simulated)", { description: "Reference T-5014" });
         router.push("/support");
@@ -43,12 +56,11 @@ export function TicketForm() {
       <FormField id="t-cat" label="Category" error={errors.category?.message}>
         <NativeSelect id="t-cat" aria-invalid={!!errors.category} {...register("category")}>
           <option value="">Select…</option>
-          <option>Raises</option>
-          <option>Contributions</option>
-          <option>Payouts &amp; proof of purchase</option>
-          <option>Account & verification</option>
-          <option>Report a user</option>
-          <option>Other</option>
+          {TICKET_CATEGORIES.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
+            </option>
+          ))}
         </NativeSelect>
       </FormField>
       <FormField id="t-sub" label="Subject" error={errors.subject?.message}>

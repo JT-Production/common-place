@@ -27,12 +27,23 @@ import { useNotifications } from "@/features/notifications/use-notifications";
 import { combinedSeries } from "@/mocks/analytics";
 import { recentContributionsFor } from "@/mocks/contributions";
 import { queryRaises } from "@/services/raises.service";
+import { usePublicRaises } from "@/features/raises/use-raises";
+import { BACKEND } from "@/config/backend";
 import { useMyApplications } from "@/features/opportunities/use-my-applications";
 import { useOpportunities } from "@/stores/opportunity-store";
-import { daysLeft, formatDate, formatMoney, formatNumber, percent, relative, TODAY } from "@/lib/formatters";
+import { daysLeft, formatDate, formatMoney, formatNumber, percent, relative, now } from "@/lib/formatters";
+
+/** The last `days` days with no amounts (real data before payments exist). */
+function zeroSeries(days: number) {
+  const end = now();
+  return Array.from({ length: days }, (_, i) => ({
+    date: new Date(+end - (days - 1 - i) * 864e5).toISOString().slice(0, 10),
+    amount: 0,
+  }));
+}
 
 function greeting() {
-  const h = TODAY.getHours();
+  const h = now().getHours();
   return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }
 
@@ -41,12 +52,14 @@ export function DashboardView() {
   const applied = useMyApplications();
   const savedOpportunities = useOpportunities((s) => s.saved.length);
   const { items: notifications } = useNotifications();
+  const { raises: publicRaises } = usePublicRaises();
   if (!user) return null;
 
   const live = myRaises.filter((r) => r.status === "active");
   const primary = live[0];
   const liveIds = live.map((r) => r.id);
-  const series = combinedSeries(liveIds, 30);
+  // Real data: contributions arrive with payments (Phase 4), so the chart is empty until then.
+  const series = BACKEND ? zeroSeries(30) : combinedSeries(liveIds, 30);
   const last7 = series.slice(-7).reduce((a, p) => a + p.amount, 0);
   const prev7 = series.slice(-14, -7).reduce((a, p) => a + p.amount, 0);
   const delta = prev7 ? Math.round(((last7 - prev7) / prev7) * 100) : 0;
@@ -56,10 +69,12 @@ export function DashboardView() {
     .filter((c) => c.status === "succeeded" && c.currency === "USD")
     .reduce((a, c) => a + c.amount, 0);
   const backedCount = new Set(contributions.filter((c) => c.status === "succeeded").map((c) => c.raiseId)).size;
-  const recent = primary ? recentContributionsFor(primary.id, 4) : [];
-  const recommended = queryRaises({ sort: "trending", pageSize: 6 })
-    .items.filter((r) => r.creatorId !== user.creatorId)
-    .slice(0, 3);
+  const recent = primary && !BACKEND ? recentContributionsFor(primary.id, 4) : [];
+  const recommended = BACKEND
+    ? publicRaises.filter((r) => r.status === "active" && r.creatorId !== user.id).slice(0, 3)
+    : queryRaises({ sort: "trending", pageSize: 6 })
+        .items.filter((r) => r.creatorId !== user.creatorId)
+        .slice(0, 3);
   const unread = notifications.filter((n) => !n.read).length;
 
   return (
@@ -353,19 +368,21 @@ export function DashboardView() {
         </Card>
       </div>
 
-      <section>
-        <div className="mb-4 flex items-end justify-between">
-          <h2 className="text-xl font-semibold">Recommended for you</h2>
-          <Link href="/raises" className="text-sm font-medium hover:underline">
-            Explore
-          </Link>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {recommended.map((r) => (
-            <RaiseCard key={r.id} raise={r} />
-          ))}
-        </div>
-      </section>
+      {recommended.length > 0 && (
+        <section>
+          <div className="mb-4 flex items-end justify-between">
+            <h2 className="text-xl font-semibold">Recommended for you</h2>
+            <Link href="/raises" className="text-sm font-medium hover:underline">
+              Explore
+            </Link>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {recommended.map((r) => (
+              <RaiseCard key={r.id} raise={r} />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

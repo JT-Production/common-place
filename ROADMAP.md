@@ -1,6 +1,6 @@
 # Commonplace — integration roadmap
 
-_Last updated: 30 Nov 2026_
+_Last updated: 30 Nov 2026 (cleanup pass: admin console + support on real data)_
 
 What's real today, what's still simulated, and the order to connect the rest. Each phase builds on the one before it. Within a phase, work top to bottom.
 
@@ -10,22 +10,25 @@ What's real today, what's still simulated, and the order to connect the rest. Ea
 
 ## Where we are
 
-| Area                                                                                                | Status | Notes                                                                                 |
-| --------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------- |
-| Individual sign-up, email confirmation, sign-in, password reset                                     | ✅     | Supabase Auth (`.env.local`)                                                          |
-| Profiles + onboarding (name, username, headline, location, bio, interests)                          | ✅     | `public.profiles` — `supabase/migrations/0001_profiles.sql`                           |
-| Change password / email, edit profile, country                                                      | ✅     | Saved to Supabase                                                                     |
-| Opportunities Feed UI (external listings, filters, For you, labels, reports, admin review, metrics) | 🟡     | Built on mock data; saves, reports and moderation are stored in the browser           |
-| Avatar / image uploads                                                                              | ⬜     | Blob URLs only                                                                        |
-| Admin role (server-checked), profile photos, account deletion, CAPTCHA, Google sign-in              | 🟡     | Code done; needs `0002_phase0.sql` + dashboard setup ([guide](docs/phase-0-setup.md)) |
-| Institution accounts                                                                                | ⬜     | Demo personas (demo mode only)                                                        |
-| Raises (create, review, publish, updates)                                                           | ⬜     | Mock data + browser drafts                                                            |
-| Contributions & payments, refunds                                                                   | ⬜     | Card form is discarded; outcome is simulated                                          |
-| Vendors & fulfilment                                                                                | ⬜     | Admin-only simulation                                                                 |
-| Commonplace opportunities & applications                                                            | ⬜     | Browser-only                                                                          |
-| Posts, likes, comments, follows, bookmarks, notifications                                           | ⬜     | Browser-only                                                                          |
-| Identity verification (KYC), moderation, audit log                                                  | ⬜     | Status toggles; memory-only                                                           |
-| Analytics, error monitoring, search                                                                 | ⬜     | Not set up                                                                            |
+| Area                                                                                 | Status | Notes                                                                                                   |
+| ------------------------------------------------------------------------------------ | ------ | ------------------------------------------------------------------------------------------------------- |
+| Individual sign-up, email confirmation, sign-in, password reset                      | ✅     | Supabase Auth                                                                                           |
+| Profiles + onboarding, public profiles, portfolio (Work tab)                         | ✅     | `0001`, `0004`                                                                                          |
+| Change password / email, edit profile, account deletion                              | ✅     | `0002`                                                                                                  |
+| Profile photos, post images, Raise media and evidence uploads                        | ✅     | Supabase Storage (`0002`, `0004`, `0005`)                                                               |
+| Admin role, separate admin sign-in at `/admin`                                       | ✅     | `profiles.role`, checked in the database                                                                |
+| CAPTCHA (Turnstile), Google sign-in, branded email (Resend)                          | 🟡     | Code done; needs dashboard setup ([guide](docs/phase-0-setup.md))                                       |
+| Opportunities Feed (sources, listings, review, saves, reports, metrics)              | ✅     | `0003`; automated source sync + availability checker need scheduling ([guide](docs/phase-1-2-setup.md)) |
+| Posts, likes, reposts, comments, follows, bookmarks, notifications                   | ✅     | `0004`, Realtime for the bell                                                                           |
+| Raises (create, review, publish, updates, extensions, saves, leaderboard)            | ✅     | `0005`; schedule `close_ended_raises` ([guide](docs/phase-3-setup.md))                                  |
+| Admin console: overview, users, verification, reports, support, audit log, analytics | ✅     | `0006` ([guide](docs/admin-support-setup.md))                                                           |
+| Support tickets                                                                      | ✅     | `0006`                                                                                                  |
+| Identity verification (KYC)                                                          | 🟡     | Admins mark members verified by hand; ID-check provider in Phase 7                                      |
+| Contributions & payments, refunds, disputes                                          | ⬜     | "Contributions opening soon" until Phase 4                                                              |
+| Payouts & proof of purchase                                                          | ⬜     | Demo only (Phase 5)                                                                                     |
+| Institution accounts, Commonplace opportunities & applications                       | ⬜     | Demo personas only (Phase 6)                                                                            |
+| Vendors & fulfilment                                                                 | ⬜     | Switched off for the MVP                                                                                |
+| Error monitoring, product analytics, search index                                    | ⬜     | Phase 8                                                                                                 |
 
 ---
 
@@ -34,21 +37,21 @@ What's real today, what's still simulated, and the order to connect the rest. Ea
 Small jobs that make the accounts you have production-ready. Do these before inviting real users.
 **The code is in place. The remaining steps are dashboard and DNS setup, walked through in [`docs/phase-0-setup.md`](docs/phase-0-setup.md).**
 
-| #   | Item                                                                                                                                                                                                               | Code | Your setup                                                                |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---- | ------------------------------------------------------------------------- |
-| 1   | **Branded email via custom SMTP (Resend).** Templates for Confirm signup, Reset password, Change email and Magic link are in `supabase/templates/`.                                                                | ✅   | Resend account + a sending domain (DNS) → Supabase SMTP → paste templates |
-| 2   | **Production URL.** Vercel, free `.vercel.app` for now.                                                                                                                                                            | ✅   | Deploy → Supabase Site URL + Redirect URLs                                |
-| 3   | **Profile photos.** `avatars` bucket (public read, owner-only writes, 2MB, JPG/PNG/WebP); photos are cropped to a 512px square in the browser. Works in onboarding and profile edit.                               | ✅   | Run `0002_phase0.sql`                                                     |
-| 4   | **Real admin role.** `src/proxy.ts` refreshes the session. `/admin` checks `profiles.role` on the server (404 for non-admins). Demo personas sit behind `NEXT_PUBLIC_DEMO_MODE`: on in preview, off in production. | ✅   | Promote yourself with SQL                                                 |
-| 5   | **Account deletion.** `delete_my_account()` security-definer function (no service-role key in the app). Photos are removed first, and the profile cascades.                                                        | ✅   | Run `0002_phase0.sql`                                                     |
-| 6   | **Bot protection.** Cloudflare Turnstile on sign-up, sign-in, resend and password reset; inactive until the site key is set.                                                                                       | ✅   | Turnstile keys → Vercel env → Supabase Attack Protection                  |
-| 7   | **Google sign-in.** The button appears automatically once the provider is enabled in Supabase.                                                                                                                     | ✅   | Google Cloud OAuth client → Supabase                                      |
+| #   | Item                                                                                                                                                                                                                                           | Code | Your setup                                                                |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ------------------------------------------------------------------------- |
+| 1   | **Branded email via custom SMTP (Resend).** Templates for Confirm signup, Reset password, Change email and Magic link are in `supabase/templates/`.                                                                                            | ✅   | Resend account + a sending domain (DNS) → Supabase SMTP → paste templates |
+| 2   | **Production URL.** Vercel, free `.vercel.app` for now.                                                                                                                                                                                        | ✅   | Deploy → Supabase Site URL + Redirect URLs                                |
+| 3   | **Profile photos.** `avatars` bucket (public read, owner-only writes, 2MB, JPG/PNG/WebP); photos are cropped to a 512px square in the browser. Works in onboarding and profile edit.                                                           | ✅   | Run `0002_phase0.sql`                                                     |
+| 4   | **Real admin role.** `src/proxy.ts` refreshes the session. `/admin` has its own admin sign-in and checks `profiles.role` (server first, browser fallback). Demo personas sit behind `NEXT_PUBLIC_DEMO_MODE`: on in preview, off in production. | ✅   | Promote yourself with SQL                                                 |
+| 5   | **Account deletion.** `delete_my_account()` security-definer function (no service-role key in the app). Photos are removed first, and the profile cascades.                                                                                    | ✅   | Run `0002_phase0.sql`                                                     |
+| 6   | **Bot protection.** Cloudflare Turnstile on sign-up, sign-in, resend and password reset; inactive until the site key is set.                                                                                                                   | ✅   | Turnstile keys → Vercel env → Supabase Attack Protection                  |
+| 7   | **Google sign-in.** The button appears automatically once the provider is enabled in Supabase.                                                                                                                                                 | ✅   | Google Cloud OAuth client → Supabase                                      |
 
 **Done when:** a stranger can sign up on the live domain, receive a branded email within seconds, upload a photo, and an admin can only reach `/admin` if the database says so.
 
 ---
 
-## Phase 1 — Opportunities Feed on Supabase _(recommended next feature, ~1–2 weeks)_
+## Phase 1 — Opportunities Feed on Supabase ✅
 
 **Why first:** the UI is already built. It involves no money, KYC or legal risk. And it's the brief's main lever for repeat visits. Its success measures (visits, saves, outbound clicks, % active) need real data to mean anything.
 
@@ -76,7 +79,7 @@ Small jobs that make the accounts you have production-ready. Do these before inv
 
 ---
 
-## Phase 2 — Profiles & social basics _(~2–3 weeks)_
+## Phase 2 — Profiles & social basics ✅
 
 1. Public profile pages (`/u/[username]`) read from `profiles`. Privacy settings are enforced in RLS.
 2. Follows (people and organisations), then the Home feed reads from followed accounts.
@@ -162,10 +165,11 @@ _Later (switched off):_ the original vendor model — Commonplace assigns a part
 ## Suggested order at a glance
 
 ```
-Phase 0  Auth foundations           ← code done, setup in progress
-Phase 1  Opportunities Feed backend ← next feature
-Phase 2  Profiles & social
-Phase 3  Raises
+Phase 0  Auth foundations           ✅ code done, dashboard setup in progress
+Phase 1  Opportunities Feed backend ✅
+Phase 2  Profiles & social          ✅
+Phase 3  Raises                     ✅
+         Cleanup: admin console + support on real data ✅
 Phase 4  Payments                   ← needs business/legal setup started early
 Phase 5  Payouts & proof (vendor fulfilment later)
 Phase 6  Institutions & applications

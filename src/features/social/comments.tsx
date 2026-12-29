@@ -13,7 +13,7 @@ import { useSocial } from "@/stores/social-store";
 import { useSession } from "@/stores/session-store";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { resolveAuthor } from "@/lib/people";
-import { relative, TODAY } from "@/lib/formatters";
+import { relative, now } from "@/lib/formatters";
 import { withNext } from "@/lib/redirect";
 import { cn } from "@/lib/utils";
 
@@ -46,7 +46,7 @@ export function Comments({ postId }: { postId: string }) {
               postId,
               authorId: BACKEND ? user.id : (user.creatorId ?? user.id),
               body: body.trim(),
-              date: BACKEND ? new Date().toISOString() : TODAY.toISOString(),
+              date: now().toISOString(),
               likes: 0,
             });
             setSending(false);

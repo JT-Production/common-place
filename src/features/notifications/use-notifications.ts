@@ -1,6 +1,6 @@
 "use client";
 import { notifications } from "@/mocks/notifications";
-import { TODAY } from "@/lib/formatters";
+import { now } from "@/lib/formatters";
 import type { AppNotification } from "@/types";
 import { useActivity } from "@/stores/activity-store";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -17,7 +17,7 @@ const welcome: AppNotification[] = [
     type: "system",
     title: "Welcome to Commonplace",
     body: "Your profile is set up. Follow people, share your work, or explore opportunities.",
-    date: TODAY.toISOString(),
+    date: now().toISOString(),
     href: "/discover",
   },
 ];

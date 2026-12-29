@@ -16,7 +16,7 @@ import { useMyApplications } from "./use-my-applications";
 import { getOpportunityBySlug } from "@/mocks/opportunities";
 import { getInstitution } from "@/mocks/institutions";
 import { profileForUser } from "@/lib/people";
-import { formatDate, TODAY } from "@/lib/formatters";
+import { formatDate, now } from "@/lib/formatters";
 
 const schema = z.object({
   pitch: z
@@ -83,7 +83,7 @@ export function ApplyForm({ slug }: { slug: string }) {
           applicantAvatar: user.avatar,
           applicantCreatorId: user.creatorId,
           status: "submitted",
-          submittedAt: TODAY.toISOString(),
+          submittedAt: now().toISOString(),
           pitch: v.pitch,
           answers: [{ q: "Why you, and why now?", a: v.why }],
           documents: [
@@ -91,7 +91,7 @@ export function ApplyForm({ slug }: { slug: string }) {
             ...(v.portfolio ? [`Portfolio: ${v.portfolio}`] : []),
             `Profile: /u/${me.username}`,
           ],
-          timeline: [{ status: "submitted", date: TODAY.toISOString() }],
+          timeline: [{ status: "submitted", date: now().toISOString() }],
         });
         toast.success("Application submitted (simulated)", {
           description: `${org.name} will see it in their review queue.`,

@@ -13,7 +13,7 @@ import { reports, disputes } from "@/mocks/admin";
 import { combinedSeries } from "@/mocks/analytics";
 import { getCreator } from "@/mocks/creators";
 import { useAdmin } from "@/stores/admin-store";
-import { formatDate, formatMoney, formatNumber, relative, TODAY } from "@/lib/formatters";
+import { formatDate, formatMoney, formatNumber, relative, now } from "@/lib/formatters";
 
 export function AdminOverview() {
   const { overrides, log } = useAdmin();
@@ -34,7 +34,7 @@ export function AdminOverview() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-[28px] font-semibold tracking-tight">Platform overview</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Snapshot {formatDate(TODAY, "d MMM, HH:mm")} · demo data</p>
+          <p className="mt-1 text-sm text-muted-foreground">Snapshot {formatDate(now(), "d MMM, HH:mm")} · demo data</p>
         </div>
         <Button asChild variant="lime">
           <Link href="/admin/raises">

@@ -16,14 +16,14 @@ import { useSocial } from "@/stores/social-store";
 import { useSaved } from "@/stores/saved-store";
 import { useSession } from "@/stores/session-store";
 import { useHydrated } from "@/hooks/use-hydrated";
-import { TODAY } from "@/lib/formatters";
+import { now } from "@/lib/formatters";
 import type { Post } from "@/types";
 import { cn } from "@/lib/utils";
 
 /** Simple, explainable ranking for "For You": engagement decayed by age. Not a real recommender. */
 const score = (p: Post) => {
-  const now = BACKEND ? Date.now() : +TODAY;
-  const hours = Math.max(1, (now - +new Date(p.date)) / 3.6e6);
+  const nowMs = +now();
+  const hours = Math.max(1, (nowMs - +new Date(p.date)) / 3.6e6);
   return (p.likes + p.comments * 3 + p.reposts * 2) / Math.pow(hours + 2, 1.2);
 };
 

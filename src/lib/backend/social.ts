@@ -275,7 +275,7 @@ export async function markNotificationsRead(sb: SupabaseClient, ids: string[] | 
 export async function reportContent(
   sb: SupabaseClient,
   uid: string,
-  targetType: "post" | "comment" | "profile",
+  targetType: "post" | "comment" | "profile" | "raise",
   targetId: string,
   reason: string,
   details?: string,

@@ -36,7 +36,8 @@ export function EditRaiseForm({ raise }: { raise: RaiseWithCreator }) {
     resolver: zodResolver(schema),
     defaultValues: { title: raise.title, excerpt: raise.excerpt, story: raise.story.join("\n\n"), goal: raise.goal },
   });
-  const goalChanged = watch("goal") !== raise.goal;
+  // Real data: the target is read-only after review, so the re-review warning only applies to the demo.
+  const goalChanged = !BACKEND && watch("goal") !== raise.goal;
 
   useEffect(() => {
     const h = (e: BeforeUnloadEvent) => {
@@ -97,7 +98,11 @@ export function EditRaiseForm({ raise }: { raise: RaiseWithCreator }) {
         {BACKEND && (
           <p className="text-xs text-muted-foreground">
             The title, target, deadline and need were approved at review, so only the summary and story can change now.
-            Need a bigger change? Contact support.
+            Need a bigger change?{" "}
+            <Link href="/support/new" className="underline">
+              Contact support
+            </Link>
+            .
           </p>
         )}
         {goalChanged && (

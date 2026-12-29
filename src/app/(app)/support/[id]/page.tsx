@@ -6,9 +6,12 @@ import { StatusPill } from "@/components/shared/status-badge";
 import { TicketReply } from "@/features/support/ticket-reply";
 import { tickets } from "@/mocks/admin";
 import { formatDate } from "@/lib/formatters";
+import { BACKEND } from "@/config/backend";
+import { TicketThread } from "@/features/admin/admin-live";
 
 export default async function TicketPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (BACKEND) return <TicketThread id={id} />;
   const t = tickets.find((x) => x.id === id);
   if (!t) notFound();
   return (

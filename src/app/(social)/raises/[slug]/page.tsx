@@ -318,7 +318,7 @@ export default async function RaisePage({
                   · {raise.status === "active" ? "Ends" : "Deadline"} {formatDate(ext?.newDeadline ?? raise.deadline)}
                 </>
               </span>
-              <ReportDialog targetLabel={raise.title} />
+              <ReportDialog targetLabel={raise.title} target={BACKEND ? { type: "raise", id: raise.id } : undefined} />
             </div>
           </div>
 

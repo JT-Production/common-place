@@ -319,8 +319,8 @@ export function PortfolioEditor() {
                   placeholder="e.g. Lagos at Night — photo series"
                 />
               </FormField>
-              <div className="grid grid-cols-2 gap-3">
-                <FormField id="w-kind" label="Type">
+              <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-3">
+                <FormField id="w-kind" label="Type" className="min-w-0">
                   <select
                     id="w-kind"
                     value={draft.kind}

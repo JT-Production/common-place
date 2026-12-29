@@ -9,11 +9,14 @@ import { users } from "@/mocks/users";
 import { raises } from "@/mocks/raises";
 import { reports } from "@/mocks/admin";
 import { formatDate, formatMoney } from "@/lib/formatters";
+import { BACKEND } from "@/config/backend";
+import { LiveUserDetail } from "@/features/admin/admin-live";
 
 export const metadata = { title: "User" };
 
 export default async function AdminUserPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (BACKEND) return <LiveUserDetail id={id} />;
   const u = users.find((x) => x.id === id);
   if (!u) notFound();
   const theirRaises = raises.filter((r) => r.creatorId === u.creatorId);
