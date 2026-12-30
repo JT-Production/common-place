@@ -8,6 +8,17 @@ export const siteConfig = {
   demoNotice: "Demo prototype — no real payments, accounts or verification.",
 };
 
+/**
+ * Absolute site URL for metadata, OG images, the sitemap and robots.txt. Set NEXT_PUBLIC_SITE_URL in
+ * production (e.g. https://commonplace.app); on Vercel the production domain is used automatically.
+ */
+export function siteUrl() {
+  const explicit = process.env.NEXT_PUBLIC_SITE_URL;
+  if (explicit) return explicit.replace(/\/$/, "");
+  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL ?? process.env.VERCEL_URL;
+  return vercel ? `https://${vercel}` : "http://localhost:3000";
+}
+
 export const currencies = [
   { code: "USD", label: "US Dollar" },
   { code: "EUR", label: "Euro" },

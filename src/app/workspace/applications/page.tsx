@@ -6,8 +6,8 @@ import { PageHeader } from "@/components/shared/headers";
 import { DataTable, type Column } from "@/components/shared/data-table";
 import { StatusPill } from "@/components/shared/status-badge";
 import { Avatar } from "@/components/ui/avatar";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useOrgData } from "@/features/workspace/use-org-data";
+import { OrgPending } from "@/features/workspace/org-pending";
 import { formatDate } from "@/lib/formatters";
 import type { Application } from "@/types";
 
@@ -20,12 +20,12 @@ export default function WorkspaceApplicationsPage() {
 }
 
 function WorkspaceApplications() {
-  const { hydrated, org, opps, apps } = useOrgData();
+  const { hydrated, org, opps, apps, error } = useOrgData();
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
   const oppFilter = params.get("opportunity") ?? "";
-  if (!hydrated || !org) return <Skeleton className="h-96 w-full rounded-3xl" />;
+  if (!hydrated || !org) return <OrgPending error={error} />;
   const rows = oppFilter ? apps.filter((a) => a.opportunityId === oppFilter) : apps;
   const title = (id: string) => opps.find((o) => o.id === id)?.title ?? "—";
 

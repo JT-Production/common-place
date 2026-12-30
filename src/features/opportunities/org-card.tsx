@@ -8,8 +8,8 @@ import { opportunitiesByOrg } from "@/mocks/opportunities";
 import { formatNumber } from "@/lib/formatters";
 import type { Institution } from "@/types";
 
-export function OrgCard({ org }: { org: Institution }) {
-  const open = opportunitiesByOrg(org.id).filter((o) => o.status === "open").length;
+export function OrgCard({ org, openCount }: { org: Institution; openCount?: number }) {
+  const open = openCount ?? opportunitiesByOrg(org.id).filter((o) => o.status === "open").length;
   return (
     <article className="relative overflow-hidden rounded-3xl border bg-card">
       <div className="relative h-24 bg-secondary">
@@ -27,7 +27,8 @@ export function OrgCard({ org }: { org: Institution }) {
           {org.verification === "verified" && <VerifiedBadge />}
         </h3>
         <p className="text-sm text-muted-foreground">
-          {orgKindLabels[org.kind]} · {org.location}
+          {orgKindLabels[org.kind]}
+          {org.location && ` · ${org.location}`}
         </p>
         <p className="mt-2 line-clamp-2 text-sm">{org.tagline}</p>
         <div className="mt-4 flex items-center justify-between gap-2">

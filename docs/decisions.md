@@ -117,3 +117,36 @@ How it's built:
   land on `/admin`.
 - `src/proxy.ts` only refreshes the session cookie. It no longer redirects or returns 404s.
 - The real protection for admin data is unchanged: RLS and the `is_admin()` checks inside the admin RPCs.
+
+## MVP batch: organisations, verification, contact form, sharing (0007)
+
+- **Organisations have their own login.** One email + password per organisation (`profiles.account_type = 'institution'`),
+  created at sign-up with `org_name`/`org_kind` metadata; the `handle_new_user` trigger creates the `organisations` row.
+  Google sign-ups are always individual accounts. Organisation logins can't create Raises or apply to opportunities.
+  Team members come later.
+- **Light organisation verification.** Website, official email and a 30+ character description, checked by hand in
+  `/admin/institutions` (the admin sees whether the email domain matches the website, as a hint only). No certificates.
+  Changing the name, website or email while verified sends the organisation back to pending.
+- **Verified organisations publish without approval;** admins can unpublish with a reason (shared with the
+  organisation) and restore. Followers of the organisation are notified the first time an opportunity is published.
+- **Applications** go through `apply_to_opportunity`, which checks the opportunity is open, the applicant is an
+  active individual, required documents are all attached (matched by label) and every file is in the applicant's own
+  folder of the private `application-docs` bucket. Status moves only through `decide_application`
+  (submitted → under review → shortlisted → accepted/rejected → completed; a rejection needs a note). Reviewer notes
+  are private to the organisation.
+- **Public pages read anonymously on the server** (`orgs-server.ts`), so opportunity and organisation pages, metadata
+  and OG images work without cookies. Drafts and unpublished opportunities fall back to a client read so the owner (or
+  an admin) can preview them.
+- **Identity verification = one government ID, no selfie,** uploaded to the private `identity-docs` bucket and checked
+  by an admin in `/admin/verification`. Declines carry a reason the member sees. Required before a Raise payout, not
+  before publishing. One pending request at a time, three attempts a day.
+- **2FA removed** for now (it was interface-only). Settings → Security offers "Sign out other devices" instead.
+- **Contact form** messages are stored (`submit_contact_message`, works signed out, rate-limited per sender/email and
+  globally, honeypot field) and listed in Admin → Support → Contact form with a `C-<ref>` number. Replies go out by email.
+- **Suspended creators' Raises are hidden** by RLS until the account is reinstated.
+- **Sharing:** each Raise, profile, post, opportunity and organisation has a generated 1200×630 card (`src/lib/og.tsx`).
+  Satori can't render WebP, so pictures that aren't PNG/JPEG are skipped and the card renders text-only.
+  `sitemap.xml` lists public Raises, opportunities, organisations and onboarded profiles (hourly); `robots.txt` keeps
+  private areas out. Set `NEXT_PUBLIC_SITE_URL` in production so links are absolute.
+- **Known gap:** posts by organisation logins are stored like member posts (not org-authored), so organisation pages
+  show opportunities and About only in real mode.

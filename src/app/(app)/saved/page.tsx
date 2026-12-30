@@ -22,6 +22,7 @@ import { usePostsByIds } from "@/features/social/use-posts";
 import { usePeopleByIds } from "@/features/social/use-people";
 import { BACKEND, isUuid } from "@/config/backend";
 import { institutions } from "@/mocks/institutions";
+import { usePublicOrgs } from "@/features/opportunities/use-db-opportunities";
 
 const TABS = ["posts", "raises", "opportunities", "following"] as const;
 
@@ -48,11 +49,12 @@ function Saved() {
   const resolve = useResolveFeedItem();
   const livePosts = usePostsByIds(BACKEND ? bookmarked.filter(isUuid) : []);
   const people = usePeopleByIds(followingPeople);
+  const dbOrgs = usePublicOrgs(followingOrgs.length > 0);
   if (!hydrated) return null;
 
   const postList = BACKEND ? livePosts : [...localPosts, ...posts].filter((p) => bookmarked.includes(p.id));
   const opps = savedOpps.map(resolve).filter((o) => !!o);
-  const orgs = institutions.filter((o) => followingOrgs.includes(o.id));
+  const orgs = (BACKEND ? (dbOrgs.data ?? []) : institutions).filter((o) => followingOrgs.includes(o.id));
 
   return (
     <div className="space-y-6">

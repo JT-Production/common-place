@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { FormField } from "@/components/shared/form-field";
 import { useSession } from "@/stores/session-store";
 import { emailSchema, resetSchema, signInSchema, signUpSchema } from "./schemas";
+import { orgKindLabels } from "@/mocks/institutions";
 import type { z } from "zod";
 
 const wait = (ms = 700) => new Promise((r) => setTimeout(r, ms));
@@ -272,8 +273,10 @@ export function SignUpForm({ next, type }: { next?: string; type?: string }) {
     formState: { errors, isSubmitting },
   } = useForm<z.infer<typeof signUpSchema>>({
     resolver: zodResolver(signUpSchema),
-    // Institution sign-up is a local demo, so it's only offered in demo mode.
-    defaultValues: { accountType: DEMO_MODE && type === "institution" && !forRaise ? "institution" : "individual" },
+    defaultValues: {
+      accountType: type === "institution" && !forRaise ? "institution" : "individual",
+      orgKind: "company",
+    },
   });
   const accountType = watch("accountType");
   return (
@@ -296,21 +299,30 @@ export function SignUpForm({ next, type }: { next?: string; type?: string }) {
           </>
         }
       />
-      <SocialButtons next={next} />
+      {/* Google sign-ups are always individual accounts; organisations get an email + password login. */}
+      {accountType === "individual" && <SocialButtons next={next} />}
       <form
         onSubmit={handleSubmit(async (v) => {
           const target = next ? safeNext(next) : undefined;
           const q = new URLSearchParams({ email: v.email.trim() });
           if (target) q.set("next", target);
           const sb = getSupabase();
-          // Individual accounts are real Supabase accounts. Institutions are still a local demo.
-          if (sb && v.accountType === "individual") {
+          // Real accounts. Organisations get their own login; the database creates the organisation record.
+          if (sb) {
+            const org = v.accountType === "institution";
             useSession.getState().signOut(); // drop any demo persona still signed in
             const { data, error } = await sb.auth.signUp({
               email: v.email.trim(),
               password: v.password,
               options: {
-                data: { name: v.name.trim(), account_type: "individual" },
+                data: org
+                  ? {
+                      name: v.name.trim(),
+                      account_type: "institution",
+                      org_name: v.orgName?.trim(),
+                      org_kind: v.orgKind ?? "other",
+                    }
+                  : { name: v.name.trim(), account_type: "individual" },
                 emailRedirectTo: authRedirect(target ?? ""),
                 captchaToken: captcha.token,
               },
@@ -352,7 +364,7 @@ export function SignUpForm({ next, type }: { next?: string; type?: string }) {
         noValidate
         className="space-y-4"
       >
-        {DEMO_MODE && !forRaise && (
+        {!forRaise && (
           <fieldset>
             <legend className="text-sm font-medium">Account type</legend>
             <div className="mt-2 grid grid-cols-2 gap-2">
@@ -361,7 +373,7 @@ export function SignUpForm({ next, type }: { next?: string; type?: string }) {
                   ["individual", "Individual", "Share work, raise for needs, apply to opportunities", UserRound],
                   [
                     "institution",
-                    "Institution (demo)",
+                    DEMO_MODE && !isSupabaseConfigured() ? "Organisation (demo)" : "Organisation",
                     "Brands, foundations, schools & NGOs posting opportunities",
                     Building2,
                   ],
@@ -386,9 +398,29 @@ export function SignUpForm({ next, type }: { next?: string; type?: string }) {
           </FormAlert>
         )}
         {accountType === "institution" && (
-          <FormField id="orgName" label="Organisation name" error={errors.orgName?.message}>
-            <Input id="orgName" autoComplete="organization" aria-invalid={!!errors.orgName} {...register("orgName")} />
-          </FormField>
+          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_180px]">
+            <FormField id="orgName" label="Organisation name" error={errors.orgName?.message}>
+              <Input
+                id="orgName"
+                autoComplete="organization"
+                aria-invalid={!!errors.orgName}
+                {...register("orgName")}
+              />
+            </FormField>
+            <FormField id="orgKind" label="Type">
+              <select
+                id="orgKind"
+                className="h-11 w-full rounded-xl border bg-background px-3 text-sm"
+                {...register("orgKind")}
+              >
+                {Object.entries(orgKindLabels).map(([k, l]) => (
+                  <option key={k} value={k}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </FormField>
+          </div>
         )}
         <FormField
           id="name"
@@ -397,7 +429,12 @@ export function SignUpForm({ next, type }: { next?: string; type?: string }) {
         >
           <Input id="name" autoComplete="name" aria-invalid={!!errors.name} {...register("name")} />
         </FormField>
-        <FormField id="email" label="Email" error={errors.email?.message}>
+        <FormField
+          id="email"
+          label={accountType === "institution" ? "Login email" : "Email"}
+          hint={accountType === "institution" ? "Use an address at your organisation's domain if you can." : undefined}
+          error={errors.email?.message}
+        >
           <Input id="email" type="email" autoComplete="email" aria-invalid={!!errors.email} {...register("email")} />
         </FormField>
         <FormField
@@ -443,19 +480,21 @@ export function SignUpForm({ next, type }: { next?: string; type?: string }) {
             </p>
           )}
         </div>
-        {isSupabaseConfigured() && accountType === "individual" && captcha.element}
+        {isSupabaseConfigured() && captcha.element}
         <Button
           type="submit"
           size="lg"
           variant="lime"
           className="w-full"
-          disabled={isSubmitting || (isSupabaseConfigured() && accountType === "individual" && !captcha.ready)}
+          disabled={isSubmitting || (isSupabaseConfigured() && !captcha.ready)}
         >
           {isSubmitting && <Loader2 className="animate-spin" />}Create account
         </Button>
         <p className="text-center text-xs text-muted-foreground">
           {accountType === "institution"
-            ? "Institution accounts are a demo for now — saved only in this browser, and verification is simulated."
+            ? isSupabaseConfigured()
+              ? "Your organisation gets its own login. Add your website and official email, and we'll verify it by hand before you publish."
+              : "Institution accounts are a demo for now — saved only in this browser, and verification is simulated."
             : "One account to share work, create Raises, apply to opportunities and support others."}
         </p>
       </form>

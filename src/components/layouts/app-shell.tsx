@@ -17,7 +17,8 @@ import { COMMONPLACE_FULFILMENT } from "@/config/fulfilment";
 import { raises } from "@/mocks/raises";
 import { reports } from "@/mocks/admin";
 import { DEMO_MODE } from "@/config/demo";
-import { getInstitution } from "@/mocks/institutions";
+import { useMyOrg, useOrgInbox } from "@/features/workspace/use-org-data";
+import type { Institution } from "@/types";
 import { applications } from "@/mocks/applications";
 import { opportunitiesByOrg } from "@/mocks/opportunities";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -47,14 +48,13 @@ const proofsToReview =
     (r) => r.fulfilment && !["awaiting_target", "fulfilled", "refunding", "refunded"].includes(r.fulfilment.stage),
   ).length || undefined;
 
-function groupsFor(variant: ShellVariant, user: User | null): NavGroup[] {
+function groupsFor(variant: ShellVariant, user: User | null, org?: Institution): NavGroup[] {
   if (variant === "admin" && user?.role === "admin") {
     const titles = ["Console", "People", "Finance", "Safety", "Platform"];
     return titles.map((t) => ({ title: t, items: adminNav.filter((i) => i.group === t) }));
   }
   if (!user) return [{ items: socialNav.filter((i) => i.href !== "/notifications" && i.href !== "/profile") }];
   if (user.accountType === "institution") {
-    const org = getInstitution(user.orgId ?? "");
     const social = socialNav.map((i) =>
       i.href === "/profile" ? { ...i, href: org ? `/org/${org.slug}` : "/workspace/profile" } : i,
     );
@@ -78,6 +78,8 @@ export function AppShell({ children, variant = "app" }: { children: React.ReactN
   const unread = useUnreadCount();
   // Real-DB mode: admin queue badges come from the database, not the demo world.
   const liveQueue = useAdminRaiseQueue(variant === "admin" && user?.role === "admin");
+  const { org: myOrg } = useMyOrg();
+  const orgInbox = useOrgInbox();
   const pathname = usePathname();
   const router = useRouter();
   const sessionUser = hydrated ? user : null;
@@ -108,13 +110,15 @@ export function AppShell({ children, variant = "app" }: { children: React.ReactN
     if (redirectTo) router.replace(redirectTo);
   }, [redirectTo, router]);
 
-  const groups = groupsFor(variant, sessionUser);
+  const groups = groupsFor(variant, sessionUser, sessionUser?.accountType === "institution" ? myOrg : undefined);
   const orgId = sessionUser?.orgId;
-  const newApplications = orgId
-    ? applications.filter(
-        (a) => a.status === "submitted" && opportunitiesByOrg(orgId).some((o) => o.id === a.opportunityId),
-      ).length || undefined
-    : undefined;
+  const newApplications = BACKEND
+    ? orgInbox
+    : orgId
+      ? applications.filter(
+          (a) => a.status === "submitted" && opportunitiesByOrg(orgId).some((o) => o.id === a.opportunityId),
+        ).length || undefined
+      : undefined;
 
   let content = children;
   const needsAccount = variant !== "social";
@@ -173,7 +177,13 @@ export function AppShell({ children, variant = "app" }: { children: React.ReactN
     "/notifications": sessionUser ? unread : undefined,
     "/admin/raises": BACKEND ? liveQueue.reviews : pendingReviews,
     "/admin/reports": BACKEND ? liveQueue.reports : openReports,
-    ...(BACKEND ? { "/admin/support": liveQueue.tickets } : {}),
+    ...(BACKEND
+      ? {
+          "/admin/support": liveQueue.tickets,
+          "/admin/verification": liveQueue.verification,
+          "/admin/institutions": liveQueue.institutions,
+        }
+      : {}),
     "/admin/extensions": BACKEND ? liveQueue.extensions : pendingExtensions,
     "/admin/fulfilment": BACKEND ? undefined : COMMONPLACE_FULFILMENT ? awaitingVendor : proofsToReview,
     "/workspace/applications": newApplications,

@@ -57,6 +57,7 @@ import {
   type ReportStatus,
 } from "@/lib/backend/admin";
 import { fetchAdminRaises, fetchRaisesByCreator } from "@/lib/backend/raises";
+import { LiveContactMessages, useContactMessages } from "./admin-contact-live";
 import { getCategory } from "@/mocks/categories";
 import { useSession } from "@/stores/session-store";
 import { formatDate, formatMoney, formatNumber, relative } from "@/lib/formatters";
@@ -901,57 +902,105 @@ export function LiveAnalytics() {
 
 export function LiveSupportTable() {
   const q = useQuery({ queryKey: ["admin", "tickets"], queryFn: () => fetchAllTickets(sb()) });
+  const contact = useContactMessages();
+  const [tab, setTab] = useState<"tickets" | "contact">("tickets");
   if (q.isPending) return <Loading />;
   if (q.isError) return <LoadError error={q.error} onRetry={() => q.refetch()} />;
   return (
     <div className="space-y-6">
-      <PageHeader title="Support tickets" description="Member requests, most recent activity first." />
-      <DataTable
-        rows={q.data}
-        empty="No tickets yet."
-        searchKeys={(t) => `${ticketRef(t)} ${t.subject} ${t.requester?.name ?? ""}`}
-        filters={{
-          label: "Status",
-          options: [
-            { label: "Needs reply", value: "open" },
-            { label: "Awaiting member", value: "awaiting_reply" },
-            { label: "Resolved", value: "resolved" },
-          ],
-          get: (t) => t.status,
-        }}
-        mobileTitle={(t) => (
-          <Link href={`/admin/support/${t.id}`} className="font-medium">
-            {t.subject}
-          </Link>
-        )}
-        columns={[
-          { key: "ref", header: "ID", cell: (t) => <span className="font-mono text-xs">{ticketRef(t)}</span> },
-          {
-            key: "subject",
-            header: "Subject",
-            hideOnMobile: true,
-            cell: (t) => (
-              <Link href={`/admin/support/${t.id}`} className="font-medium hover:underline">
-                {t.subject}
-              </Link>
-            ),
-          },
-          { key: "req", header: "Member", cell: (t) => t.requester?.name ?? "Deleted account" },
-          {
-            key: "cat",
-            header: "Category",
-            cell: (t) => <span className="text-muted-foreground">{ticketCategoryLabel(t.category)}</span>,
-          },
-          {
-            key: "last",
-            header: "Last activity",
-            cell: (t) => <span className="text-muted-foreground">{relative(t.last_message_at)}</span>,
-            sortValue: (t) => t.last_message_at,
-          },
-          { key: "status", header: "Status", cell: (t) => <StatusPill value={t.status} /> },
-          { key: "msgs", header: "Messages", cell: (t) => <span className="tabular">{t.message_count}</span> },
-        ]}
+      <PageHeader title="Support" description="Member tickets and messages from the public contact form." />
+      <SupportTabs
+        tab={tab}
+        setTab={setTab}
+        tickets={q.data.filter((t) => t.status === "open").length}
+        fresh={contact.data?.filter((m) => m.status === "new").length ?? 0}
       />
+      {tab === "contact" ? (
+        <LiveContactMessages />
+      ) : (
+        <DataTable
+          rows={q.data}
+          empty="No tickets yet."
+          searchKeys={(t) => `${ticketRef(t)} ${t.subject} ${t.requester?.name ?? ""}`}
+          filters={{
+            label: "Status",
+            options: [
+              { label: "Needs reply", value: "open" },
+              { label: "Awaiting member", value: "awaiting_reply" },
+              { label: "Resolved", value: "resolved" },
+            ],
+            get: (t) => t.status,
+          }}
+          mobileTitle={(t) => (
+            <Link href={`/admin/support/${t.id}`} className="font-medium">
+              {t.subject}
+            </Link>
+          )}
+          columns={[
+            { key: "ref", header: "ID", cell: (t) => <span className="font-mono text-xs">{ticketRef(t)}</span> },
+            {
+              key: "subject",
+              header: "Subject",
+              hideOnMobile: true,
+              cell: (t) => (
+                <Link href={`/admin/support/${t.id}`} className="font-medium hover:underline">
+                  {t.subject}
+                </Link>
+              ),
+            },
+            { key: "req", header: "Member", cell: (t) => t.requester?.name ?? "Deleted account" },
+            {
+              key: "cat",
+              header: "Category",
+              cell: (t) => <span className="text-muted-foreground">{ticketCategoryLabel(t.category)}</span>,
+            },
+            {
+              key: "last",
+              header: "Last activity",
+              cell: (t) => <span className="text-muted-foreground">{relative(t.last_message_at)}</span>,
+              sortValue: (t) => t.last_message_at,
+            },
+            { key: "status", header: "Status", cell: (t) => <StatusPill value={t.status} /> },
+            { key: "msgs", header: "Messages", cell: (t) => <span className="tabular">{t.message_count}</span> },
+          ]}
+        />
+      )}
+    </div>
+  );
+}
+
+function SupportTabs({
+  tab,
+  setTab,
+  tickets,
+  fresh,
+}: {
+  tab: "tickets" | "contact";
+  setTab: (t: "tickets" | "contact") => void;
+  tickets: number;
+  fresh: number;
+}) {
+  return (
+    <div className="flex gap-2" role="group" aria-label="Show">
+      {(
+        [
+          ["tickets", `Tickets${tickets ? ` · ${tickets}` : ""}`],
+          ["contact", `Contact form${fresh ? ` · ${fresh}` : ""}`],
+        ] as const
+      ).map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          aria-pressed={tab === id}
+          onClick={() => setTab(id)}
+          className={cn(
+            "h-9 cursor-pointer rounded-full border px-3.5 text-[13px] font-medium",
+            tab === id ? "border-transparent bg-primary text-primary-foreground" : "bg-card hover:bg-secondary",
+          )}
+        >
+          {label}
+        </button>
+      ))}
     </div>
   );
 }

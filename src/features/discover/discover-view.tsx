@@ -14,6 +14,8 @@ import { usePeople } from "@/features/social/use-people";
 import { useAllPosts } from "@/features/social/use-posts";
 import { publicOpportunities, opportunityTypeLabels } from "@/mocks/opportunities";
 import { institutions, orgKindLabels } from "@/mocks/institutions";
+import { BACKEND } from "@/config/backend";
+import { usePublicOpportunities, usePublicOrgs } from "@/features/opportunities/use-db-opportunities";
 import { usePublicRaises } from "@/features/raises/use-raises";
 import { categories, getCategory } from "@/mocks/categories";
 import { cn } from "@/lib/utils";
@@ -44,6 +46,9 @@ export function DiscoverView() {
   const { people: creators } = usePeople();
   const { raises: allRaises } = usePublicRaises();
   const { posts } = useAllPosts();
+  // Real mode: organisations and their opportunities come from Supabase, not the demo world.
+  const dbOpps = usePublicOpportunities();
+  const dbOrgs = usePublicOrgs(tab === "organisations");
   const allSkills = useMemo(() => Array.from(new Set(creators.flatMap((c) => c.skills ?? []))).sort(), [creators]);
   const allCountries = useMemo(
     () => Array.from(new Set(creators.map((c) => country(c.location)).filter(Boolean))).sort(),
@@ -74,18 +79,21 @@ export function DiscoverView() {
           (!q || has(q, r.title, r.excerpt, r.location, r.creator.name, ...r.tags)) &&
           (!category || r.categorySlug === category),
       );
-    const opps = publicOpportunities.filter(
+    const allOpps = BACKEND ? (dbOpps.data ?? []).filter((o) => o.status === "open") : publicOpportunities;
+    const opps = allOpps.filter(
       (o) =>
         (!q || has(q, o.title, o.summary, opportunityTypeLabels[o.type], ...(o.skills ?? []))) &&
         (!category || o.categorySlugs.includes(category)),
     );
-    const orgs = institutions.filter(
+    const orgs = (BACKEND ? (dbOrgs.data ?? []) : institutions).filter(
       (o) =>
         o.verification === "verified" &&
         (!q || has(q, o.name, o.tagline, o.industry, o.location, orgKindLabels[o.kind])),
     );
     return { people, posts: postList, raises: raiseList, opportunities: opps, organisations: orgs };
-  }, [q, category, skill, place, creators, posts, allRaises]);
+  }, [q, category, skill, place, creators, posts, allRaises, dbOpps.data, dbOrgs.data]);
+  const openByOrg = (id: string) =>
+    BACKEND ? (dbOpps.data ?? []).filter((o) => o.orgId === id && o.status === "open").length : undefined;
 
   const filtersActive = !!(q || category || skill || place);
 
@@ -233,7 +241,7 @@ export function DiscoverView() {
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {results.organisations.map((o) => (
-              <OrgCard key={o.id} org={o} />
+              <OrgCard key={o.id} org={o} openCount={openByOrg(o.id)} />
             ))}
           </div>
         )}

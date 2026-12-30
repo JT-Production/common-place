@@ -24,6 +24,7 @@ import { DemoBanner } from "@/components/shared/demo-banner";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AdminOpportunities } from "./admin-v2";
+import { LiveAdminOpportunities } from "./admin-orgs-live";
 import { dedupeKey, fromExternal, type FeedItem } from "@/features/opportunities/feed";
 import {
   useExternalState,
@@ -90,7 +91,7 @@ export function AdminOpportunitiesHub() {
         <TabsContent value="sources">{hydrated && <Sources />}</TabsContent>
         <TabsContent value="reports">{hydrated && <Reports />}</TabsContent>
         <TabsContent value="commonplace">
-          <AdminOpportunities embedded />
+          {BACKEND ? <LiveAdminOpportunities embedded /> : <AdminOpportunities embedded />}
         </TabsContent>
       </Tabs>
     </div>
@@ -284,8 +285,8 @@ function ReviewQueue({ pending }: { pending: ExternalListing[] }) {
   return (
     <div className="space-y-6">
       <DemoBanner>
-        Listings from probation sources (and the Add listing tab) wait here until an admin approves them. Feed
-        items from trusted sources publish automatically.{" "}
+        Listings from probation sources (and the Add listing tab) wait here until an admin approves them. Feed items
+        from trusted sources publish automatically.{" "}
         {BACKEND ? "Every decision is saved and audit-logged." : "Decisions are saved in this browser for the demo."}
       </DemoBanner>
       {pending.length === 0 ? (

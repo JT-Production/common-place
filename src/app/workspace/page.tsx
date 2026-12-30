@@ -7,14 +7,14 @@ import { StatusPill } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/states";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useOrgData } from "@/features/workspace/use-org-data";
+import { OrgPending } from "@/features/workspace/org-pending";
 import { opportunityTypeLabels } from "@/mocks/opportunities";
 import { formatDate, formatNumber, relative } from "@/lib/formatters";
 
 export default function WorkspaceOverview() {
-  const { hydrated, org, opps, apps } = useOrgData();
-  if (!hydrated || !org) return <Skeleton className="h-96 w-full rounded-3xl" />;
+  const { hydrated, org, opps, apps, error } = useOrgData();
+  if (!hydrated || !org) return <OrgPending error={error} />;
   const open = opps.filter((o) => o.status === "open");
   const totalApplicants = opps.reduce((a, o) => a + o.applicants, 0);
   const newApps = apps.filter((a) => a.status === "submitted");
@@ -46,13 +46,18 @@ export default function WorkspaceOverview() {
         <p>
           {verified ? (
             <>
-              <span className="font-medium">Verified organisation.</span> You can publish opportunities. Verification is
-              simulated in this demo.
+              <span className="font-medium">Verified organisation.</span> Opportunities go live as soon as you publish
+              them.
+            </>
+          ) : org.verification === "pending" ? (
+            <>
+              <span className="font-medium">Verification in review.</span> A Commonplace admin is checking your website
+              and official email. You can prepare drafts in the meantime.
             </>
           ) : (
             <>
-              <span className="font-medium">Verification pending.</span> Institutions must be verified before publishing
-              (Development Proposal §8). You can prepare drafts now.{" "}
+              <span className="font-medium">Get verified to publish.</span> Add your website, an official email and a
+              short description, then submit them for review. You can prepare drafts now.{" "}
               <Link href="/workspace/profile" className="font-medium underline">
                 Complete your profile
               </Link>

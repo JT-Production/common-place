@@ -48,9 +48,17 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const r = await loadRaise((await params).slug).catch(() => null);
-  return r
-    ? { title: r.title, description: r.excerpt, openGraph: { images: [r.image] } }
-    : { title: "Raise not found" };
+  if (!r) return { title: "Raise not found", robots: { index: false } };
+  const title = `${r.title} · ${r.creator.name}`;
+  return {
+    title,
+    description: r.excerpt,
+    alternates: { canonical: `/raises/${r.slug}` },
+    // Drafts and Raises still in review are previewed by their creator only: keep them out of search.
+    robots: PUBLIC_STATUSES.includes(r.status) ? undefined : { index: false, follow: false },
+    openGraph: { title, description: r.excerpt, type: "article", url: `/raises/${r.slug}` },
+    twitter: { card: "summary_large_image", title, description: r.excerpt },
+  };
 }
 
 export default async function RaisePage({

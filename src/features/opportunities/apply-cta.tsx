@@ -8,6 +8,9 @@ import { useOpportunities, withDecisions } from "@/stores/opportunity-store";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { applications } from "@/mocks/applications";
 import { withNext } from "@/lib/redirect";
+import { BACKEND } from "@/config/backend";
+import { todayIso, formatDate } from "@/lib/formatters";
+import { useMyDbApplications } from "./use-db-opportunities";
 import type { Opportunity } from "@/types";
 
 /** Apply button that knows whether you've already applied (seeded or local). */
@@ -16,12 +19,16 @@ export function ApplyCta({ opportunity: o }: { opportunity: Opportunity }) {
   const user = useSession((s) => s.user);
   const local = useOpportunities((s) => s.localApplications);
   const decisions = useOpportunities((s) => s.decisions);
-  const status = useOpportunities((s) => s.opportunityStatus[o.id]) ?? o.status;
-  if (!hydrated) return <div className="h-12" />;
-  const mine = user
-    ? [...local, ...applications].find((a) => a.opportunityId === o.id && a.applicantId === user.id)
-    : undefined;
-  const app = mine ? withDecisions(mine, decisions) : undefined;
+  const localStatus = useOpportunities((s) => s.opportunityStatus[o.id]);
+  const status = (BACKEND ? undefined : localStatus) ?? o.status;
+  const dbApps = useMyDbApplications();
+  if (!hydrated || (BACKEND && dbApps.isLoading)) return <div className="h-12" />;
+  const mine = BACKEND
+    ? dbApps.data?.find((a) => a.opportunityId === o.id)
+    : user
+      ? [...local, ...applications].find((a) => a.opportunityId === o.id && a.applicantId === user.id)
+      : undefined;
+  const app = mine ? (BACKEND ? mine : withDecisions(mine, decisions)) : undefined;
 
   if (app)
     return (
@@ -41,6 +48,12 @@ export function ApplyCta({ opportunity: o }: { opportunity: Opportunity }) {
     return (
       <Button disabled className="w-full" size="lg">
         Applications closed
+      </Button>
+    );
+  if (BACKEND && o.opensAt > todayIso())
+    return (
+      <Button disabled className="w-full" size="lg">
+        Opens {formatDate(o.opensAt)}
       </Button>
     );
   if (user?.accountType === "institution")

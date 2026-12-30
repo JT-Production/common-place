@@ -24,13 +24,16 @@ export const needsOnboarding = (user: { onboarded?: boolean } | null | undefined
  * Where to send someone right after they sign in: onboarding first if unfinished, then `next`.
  * With no `next`, admins go to the admin console and everyone else to their dashboard.
  */
-export function afterAuth(user: { onboarded?: boolean; role?: string }, next?: string | null) {
+export function afterAuth(user: { onboarded?: boolean; role?: string; accountType?: string }, next?: string | null) {
   let target = next ? safeNext(next) : undefined;
   // Members never get sent to the admin console (e.g. a stale `next=/admin`): it has its own sign-in page.
   if (target && isAdminPath(target) && user.role !== "admin") target = undefined;
   if (user.onboarded === false && target !== "/reset-password" && !target?.startsWith("/onboarding"))
     return withNext("/onboarding", target);
-  return target ?? (user.role === "admin" ? "/admin" : safeNext(null));
+  // Organisation logins land in their workspace.
+  return (
+    target ?? (user.role === "admin" ? "/admin" : user.accountType === "institution" ? "/workspace" : safeNext(null))
+  );
 }
 
 /**

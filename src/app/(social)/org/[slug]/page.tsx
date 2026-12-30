@@ -17,25 +17,56 @@ import { opportunitiesByOrg } from "@/mocks/opportunities";
 import { postsByOrg } from "@/mocks/posts";
 import { creators } from "@/mocks/creators";
 import { formatDate, formatNumber } from "@/lib/formatters";
+import { BACKEND } from "@/config/backend";
+import { getOrgFollowerCountServer, getOrgOpportunitiesServer, getPublicOrgServer } from "@/lib/backend/orgs-server";
+import type { Institution, Opportunity } from "@/types";
+
+export const revalidate = 60;
+
+/** Demo: mocks. Real mode: the organisation and its published opportunities, read anonymously. */
+async function load(slug: string): Promise<{
+  org: Institution;
+  opps: Opportunity[];
+  followers: number;
+} | null> {
+  if (!BACKEND) {
+    const org = getInstitutionBySlug(slug);
+    return org ? { org, opps: opportunitiesByOrg(org.id), followers: org.followers } : null;
+  }
+  const org = await getPublicOrgServer(slug);
+  if (!org) return null;
+  const [opps, followers] = await Promise.all([getOrgOpportunitiesServer(org.id), getOrgFollowerCountServer(org.id)]);
+  return { org, opps, followers };
+}
 
 export function generateStaticParams() {
-  return institutions.map((o) => ({ slug: o.slug }));
+  return BACKEND ? [] : institutions.map((o) => ({ slug: o.slug }));
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
-  const o = getInstitutionBySlug((await params).slug);
-  return o ? { title: o.name, description: o.tagline } : { title: "Organisation not found" };
+  const o = (await load((await params).slug))?.org;
+  if (!o) return { title: "Organisation not found", robots: { index: false } };
+  const description = o.tagline || o.description.slice(0, 160);
+  return {
+    title: o.name,
+    description,
+    alternates: { canonical: `/org/${o.slug}` },
+    openGraph: { title: o.name, description, url: `/org/${o.slug}` },
+    twitter: { card: "summary_large_image", title: o.name, description },
+  };
 }
 
 export default async function OrgPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const org = getInstitutionBySlug(slug);
-  if (!org) notFound();
-  const opps = opportunitiesByOrg(org.id).filter((o) => o.status === "open" || o.status === "closed");
+  const data = await load(slug);
+  if (!data) notFound();
+  const { org, followers } = data;
+  const opps = data.opps.filter((o) => o.status === "open" || o.status === "closed");
   const open = opps.filter((o) => o.status === "open");
   const closed = opps.filter((o) => o.status === "closed");
-  const orgPosts = postsByOrg(org.id);
-  const collaborators = creators.filter((c) => c.collaborations?.some((x) => x.orgId === org.id));
+  // Organisation posts aren't stored as org-authored in the database yet, so real mode shows opportunities only.
+  const orgPosts = BACKEND ? [] : postsByOrg(org.id);
+  const collaborators = BACKEND ? [] : creators.filter((c) => c.collaborations?.some((x) => x.orgId === org.id));
 
   return (
     <div className="space-y-6">
@@ -58,27 +89,32 @@ export default async function OrgPage({ params }: { params: Promise<{ slug: stri
             {org.name} {org.verification === "verified" && <VerifiedBadge className="[&_svg]:size-5" />}
           </h1>
           <p className="text-sm text-muted-foreground">
-            {orgKindLabels[org.kind]} · {org.industry}
+            {orgKindLabels[org.kind]}
+            {org.industry && ` · ${org.industry}`}
           </p>
-          <p className="mt-2 text-[15px] font-medium">{org.tagline}</p>
+          {org.tagline && <p className="mt-2 text-[15px] font-medium">{org.tagline}</p>}
           <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-muted-foreground">{org.description}</p>
           <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-            <span className="inline-flex items-center gap-1">
-              <MapPin className="size-4" /> {org.location}
-            </span>
-            <a
-              href={org.website}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 hover:text-foreground"
-            >
-              <Globe className="size-4" /> Website
-            </a>
+            {org.location && (
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="size-4" /> {org.location}
+              </span>
+            )}
+            {org.website && (
+              <a
+                href={org.website}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 hover:text-foreground"
+              >
+                <Globe className="size-4" /> Website
+              </a>
+            )}
             <span className="inline-flex items-center gap-1">
               <CalendarDays className="size-4" /> Joined {formatDate(org.joinedAt, "MMM yyyy")}
             </span>
             <span className="tabular">
-              <span className="font-semibold text-foreground">{formatNumber(org.followers, true)}</span> followers
+              <span className="font-semibold text-foreground">{formatNumber(followers, true)}</span> followers
             </span>
           </p>
           {org.socials.length > 0 && (
@@ -101,7 +137,7 @@ export default async function OrgPage({ params }: { params: Promise<{ slug: stri
             <TabsTrigger value="opportunities">
               Opportunities <span className="ml-1 text-muted-foreground tabular">{open.length}</span>
             </TabsTrigger>
-            <TabsTrigger value="posts">Posts</TabsTrigger>
+            {!BACKEND && <TabsTrigger value="posts">Posts</TabsTrigger>}
           </TabsList>
           <TabsContent value="opportunities" className="space-y-6">
             {opps.length === 0 ? (
@@ -139,16 +175,20 @@ export default async function OrgPage({ params }: { params: Promise<{ slug: stri
           </TabsContent>
         </Tabs>
         <aside className="space-y-4">
-          <section className="rounded-3xl border bg-card p-5">
-            <h2 className="font-sans text-sm font-semibold tracking-normal">Mission</h2>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{org.mission}</p>
-            <a
-              href={`mailto:${org.contactEmail}`}
-              className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium hover:underline"
-            >
-              <Mail className="size-4" /> {org.contactEmail}
-            </a>
-          </section>
+          {(org.mission || org.contactEmail) && (
+            <section className="rounded-3xl border bg-card p-5">
+              <h2 className="font-sans text-sm font-semibold tracking-normal">Mission</h2>
+              {org.mission && <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{org.mission}</p>}
+              {org.contactEmail && (
+                <a
+                  href={`mailto:${org.contactEmail}`}
+                  className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium break-all hover:underline"
+                >
+                  <Mail className="size-4 shrink-0" /> {org.contactEmail}
+                </a>
+              )}
+            </section>
+          )}
           {collaborators.length > 0 && (
             <section className="rounded-3xl border bg-card p-5">
               <h2 className="font-sans text-sm font-semibold tracking-normal">Creators they&apos;ve worked with</h2>

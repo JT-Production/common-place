@@ -3,8 +3,8 @@ import { Info } from "lucide-react";
 import { COMMONPLACE_FULFILMENT } from "@/config/fulfilment";
 import { PageHeader } from "@/components/shared/headers";
 import { MetricCard } from "@/components/shared/metric-card";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useOrgData } from "@/features/workspace/use-org-data";
+import { OrgPending } from "@/features/workspace/org-pending";
 import { opportunityValue } from "@/features/opportunities/format";
 import { opportunityTypeLabels } from "@/mocks/opportunities";
 import { formatMoney, formatNumber } from "@/lib/formatters";
@@ -25,8 +25,8 @@ const funnel: { label: string; match: ApplicationStatus[] }[] = [
  * applications × the stated maximum award — an upper bound, labelled as such.
  */
 export default function WorkspaceFunding() {
-  const { hydrated, org, opps, apps } = useOrgData();
-  if (!hydrated || !org) return <Skeleton className="h-96 w-full rounded-3xl" />;
+  const { hydrated, org, opps, apps, error } = useOrgData();
+  if (!hydrated || !org) return <OrgPending error={error} />;
 
   const rows = opps
     .filter((o) => o.amount || o.budget)

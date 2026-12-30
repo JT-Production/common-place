@@ -4,13 +4,35 @@ import { ChevronLeft } from "lucide-react";
 import { PostDetail } from "@/features/social/post-detail";
 import { getPost, posts } from "@/mocks/posts";
 import { resolveAuthor } from "@/lib/people";
+import { BACKEND, isUuid } from "@/config/backend";
+import { getPublicPostServer } from "@/lib/backend/orgs-server";
+
+export const revalidate = 300;
 
 export function generateStaticParams() {
-  return posts.map((p) => ({ id: p.id }));
+  // Real posts load on demand; the demo pre-renders its seeded posts.
+  return BACKEND ? [] : posts.map((p) => ({ id: p.id }));
 }
 
+const snippet = (body: string, n: number) => (body.length > n ? `${body.slice(0, n).trimEnd()}…` : body);
+
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
-  const p = getPost((await params).id);
+  const id = (await params).id;
+  if (BACKEND) {
+    const row = isUuid(id) ? await getPublicPostServer(id).catch(() => null) : null;
+    if (!row) return { title: "Post", robots: { index: false } };
+    const name = row.author?.name ?? "Someone";
+    const title = `${name}: “${snippet(row.body, 60)}”`;
+    const description = snippet(row.body, 200);
+    return {
+      title,
+      description,
+      alternates: { canonical: `/posts/${id}` },
+      openGraph: { title, description, type: "article", url: `/posts/${id}` },
+      twitter: { card: "summary_large_image", title, description },
+    };
+  }
+  const p = getPost(id);
   const a = p ? resolveAuthor(p.author) : null;
   return p && a
     ? { title: `${a.name}: “${p.body.slice(0, 60)}…”`, description: p.body.slice(0, 160) }

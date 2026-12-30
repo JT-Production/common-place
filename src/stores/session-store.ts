@@ -19,7 +19,7 @@ import { demoAdmin, demoInstitution, demoMember } from "@/mocks/users";
 import { now } from "@/lib/formatters";
 import { toUsername } from "@/lib/username";
 import { getSupabase } from "@/lib/supabase/client";
-import { saveProfile, type ProfileWrite } from "@/lib/supabase/auth";
+import { loadAppUser, saveProfile, type ProfileWrite } from "@/lib/supabase/auth";
 import { DEMO_MODE } from "@/config/demo";
 import { useSaved } from "./saved-store";
 import { useActivity } from "./activity-store";
@@ -52,6 +52,8 @@ type SessionState = {
    * locally if that succeeds. Resolves to a user-facing error message, or null on success.
    */
   updateProfile: (patch: ProfilePatch) => Promise<string | null>;
+  /** Re-read the signed-in Supabase user (e.g. after verification or organisation changes made in the database). */
+  refreshUser: () => Promise<void>;
 };
 
 /** Browser-only demo data (saves, follows, posts, applications) starts empty for a new account. */
@@ -184,6 +186,17 @@ export const useSession = create<SessionState>()(
             : s,
         );
         return null;
+      },
+      refreshUser: async () => {
+        const user = get().user;
+        const sb = getSupabase();
+        if (!sb || user?.authSource !== "supabase") return;
+        const {
+          data: { session },
+        } = await sb.auth.getSession();
+        if (!session || session.user.id !== user.id) return;
+        const fresh = await loadAppUser(sb, session.user, user);
+        set((s) => (s.user?.id === fresh.id ? { user: { ...s.user, ...fresh } } : s));
       },
     }),
     {

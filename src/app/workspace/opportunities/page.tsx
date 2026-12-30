@@ -1,31 +1,56 @@
 "use client";
 import Link from "next/link";
-import { Eye, Lock, MoreHorizontal, Plus, RotateCcw, EyeOff } from "lucide-react";
+import { Eye, Lock, MoreHorizontal, Pencil, Plus, RotateCcw, EyeOff, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/headers";
 import { DataTable, type Column } from "@/components/shared/data-table";
 import { StatusPill } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useOrgData } from "@/features/workspace/use-org-data";
+import { useInvalidateOrg, useOrgData } from "@/features/workspace/use-org-data";
+import { OrgPending } from "@/features/workspace/org-pending";
+import { getSupabase } from "@/lib/supabase/client";
+import { deleteOpportunity, setOpportunityStatus } from "@/lib/backend/orgs";
 import { opportunityValue } from "@/features/opportunities/format";
 import { opportunityTypeLabels } from "@/mocks/opportunities";
-import { formatDate, formatNumber } from "@/lib/formatters";
+import { formatDate, formatNumber, todayIso } from "@/lib/formatters";
 import type { Opportunity } from "@/types";
 
 export default function WorkspaceOpportunities() {
-  const { hydrated, org, opps, apps, store } = useOrgData();
-  if (!hydrated || !org) return <Skeleton className="h-96 w-full rounded-3xl" />;
+  const { hydrated, org, opps, apps, store, live, error } = useOrgData();
+  const invalidate = useInvalidateOrg();
+  if (!hydrated || !org) return <OrgPending error={error} />;
+  const today = todayIso();
 
-  const setStatus = (o: Opportunity, status: Opportunity["status"], msg: string) => {
-    store.setOpportunityStatus(o.id, status);
-    toast(`${msg} (simulated)`);
+  const setStatus = async (o: Opportunity, status: "draft" | "open" | "closed", msg: string) => {
+    if (!live) {
+      store.setOpportunityStatus(o.id, status);
+      toast(`${msg} (simulated)`);
+      return;
+    }
+    try {
+      await setOpportunityStatus(getSupabase()!, o.id, status);
+      toast.success(msg);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      invalidate();
+    }
+  };
+  const remove = async (o: Opportunity) => {
+    try {
+      await deleteOpportunity(getSupabase()!, o.id);
+      toast.success("Draft deleted");
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      invalidate();
+    }
   };
 
   const columns: Column<Opportunity>[] = [
@@ -36,6 +61,11 @@ export default function WorkspaceOpportunities() {
         <span className="block min-w-0">
           <span className="block truncate font-medium">{o.title}</span>
           <span className="block text-xs text-muted-foreground">{opportunityTypeLabels[o.type]}</span>
+          {o.unpublishedReason && (
+            <span className="mt-1 block text-xs text-destructive">
+              Unpublished by Commonplace: {o.unpublishedReason}
+            </span>
+          )}
         </span>
       ),
       sortValue: (o) => o.title,
@@ -52,10 +82,12 @@ export default function WorkspaceOpportunities() {
       cell: (o) => (
         <span className="tabular">
           {formatNumber(o.applicants)}
-          <span className="text-xs text-muted-foreground">
-            {" "}
-            · {apps.filter((a) => a.opportunityId === o.id).length} in demo queue
-          </span>
+          {!live && (
+            <span className="text-xs text-muted-foreground">
+              {" "}
+              · {apps.filter((a) => a.opportunityId === o.id).length} in demo queue
+            </span>
+          )}
         </span>
       ),
       sortValue: (o) => o.applicants,
@@ -97,17 +129,30 @@ export default function WorkspaceOpportunities() {
                 <Lock /> Close applications
               </DropdownMenuItem>
             )}
-            {o.status === "open" && (
-              <DropdownMenuItem onSelect={() => setStatus(o, "unpublished", "Unpublished")}>
-                <EyeOff /> Unpublish
+            {live && o.status !== "unpublished" && (
+              <DropdownMenuItem asChild>
+                <Link href={`/workspace/opportunities/new?edit=${o.id}`}>
+                  <Pencil /> Edit
+                </Link>
               </DropdownMenuItem>
             )}
-            {(o.status === "closed" || o.status === "unpublished" || o.status === "draft") && (
+            {o.status === "open" && (
+              <DropdownMenuItem onSelect={() => setStatus(o, "draft", "Moved back to drafts")}>
+                <EyeOff /> Unpublish (back to draft)
+              </DropdownMenuItem>
+            )}
+            {(o.status === "closed" || o.status === "draft" || (!live && o.status === "unpublished")) && (
               <DropdownMenuItem
-                disabled={!org.canPublish}
+                disabled={!org.canPublish || (live && o.closesAt < today)}
                 onSelect={() => setStatus(o, "open", o.status === "draft" ? "Published" : "Reopened")}
               >
                 <RotateCcw /> {o.status === "draft" ? "Publish" : "Reopen"}
+                {live && o.closesAt < today && <span className="ml-auto text-[10px]">edit date</span>}
+              </DropdownMenuItem>
+            )}
+            {live && o.status === "draft" && o.applicants === 0 && (
+              <DropdownMenuItem className="text-destructive" onSelect={() => remove(o)}>
+                <Trash2 /> Delete draft
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>

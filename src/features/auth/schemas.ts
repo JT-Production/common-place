@@ -7,6 +7,7 @@ export const signUpSchema = z
   .object({
     accountType: z.enum(["individual", "institution"]),
     orgName: z.string().optional(),
+    orgKind: z.enum(["company", "ngo", "foundation", "university", "government", "research", "other"]).optional(),
     name: z.string().trim().min(2, "Enter your full name"),
     email: z.string().trim().email("Enter a valid email"),
     password: z.string().min(8, "Use at least 8 characters").regex(/[0-9]/, "Include at least one number"),

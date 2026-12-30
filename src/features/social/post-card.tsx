@@ -34,6 +34,7 @@ import { useDeletePost } from "./use-posts";
 import { BACKEND } from "@/config/backend";
 import { useRaise } from "@/features/raises/use-raises";
 import { getOpportunity, opportunityTypeLabels } from "@/mocks/opportunities";
+import { usePublicOpportunities } from "@/features/opportunities/use-db-opportunities";
 import { getInstitution } from "@/mocks/institutions";
 import { getCategory } from "@/mocks/categories";
 import { useSocial } from "@/stores/social-store";
@@ -68,8 +69,14 @@ export function PostCard({
     ? hydrated && self?.authSource === "supabase" && post.author.id === self.id
     : hydrated && social.localPosts.some((p) => p.id === post.id);
   const raise = useRaise(post.raiseId);
-  const opp = post.opportunityId ? getOpportunity(post.opportunityId) : undefined;
-  const oppOrg = opp ? getInstitution(opp.orgId) : undefined;
+  // Only fetch the (shared, cached) opportunity list when this post actually embeds one.
+  const dbOpps = usePublicOpportunities(!!post.opportunityId);
+  const opp = !post.opportunityId
+    ? undefined
+    : BACKEND
+      ? dbOpps.data?.find((o) => o.id === post.opportunityId)
+      : getOpportunity(post.opportunityId);
+  const oppOrg = opp ? (opp.org ?? getInstitution(opp.orgId)) : undefined;
   const cat = getCategory(post.categorySlug);
   if (!author) return null;
 

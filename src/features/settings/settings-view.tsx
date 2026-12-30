@@ -23,7 +23,6 @@ import {
   Palette,
   Plus,
   ShieldCheck,
-  Smartphone,
   Sun,
   Trash2,
   UserRound,
@@ -45,6 +44,8 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { currencies } from "@/config/site";
 import { COMMONPLACE_FULFILMENT, PROOF_DEADLINE_DAYS } from "@/config/fulfilment";
 import { cn } from "@/lib/utils";
+import Link from "next/link";
+import { IdentityVerification } from "./identity-verification";
 
 const sections = [
   { id: "account", label: "Personal info", Icon: UserRound },
@@ -163,11 +164,7 @@ function Section({ id }: { id: SectionId }) {
   const signOut = useSession((s) => s.signOut);
   const router = useRouter();
   const { theme, setTheme } = useTheme();
-  const [twoFA, setTwoFA] = useState(false);
-  const [setup2FA, setSetup2FA] = useState(false);
-  const [verifyStep, setVerifyStep] = useState<"idle" | "uploading" | "pending">(
-    user.verification === "verified" ? "idle" : "idle",
-  );
+  const [verifyStep, setVerifyStep] = useState<"idle" | "uploading" | "pending">("idle");
 
   const account = useForm<z.infer<typeof accountSchema>>({
     resolver: zodResolver(accountSchema),
@@ -245,53 +242,68 @@ function Section({ id }: { id: SectionId }) {
       return (
         <Panel
           title="Identity verification"
-          description="Verified creators display a badge. Requirements are still being finalised."
+          description="Verified creators get a badge, and verification is required before a Raise is paid out."
         >
-          <DemoBanner className="mb-5">Verification is simulated. No documents are uploaded or stored.</DemoBanner>
-          <div className="flex items-center gap-4 rounded-2xl bg-secondary/60 p-4">
-            <ShieldCheck
-              className={cn("size-8", user.verification === "verified" ? "text-success" : "text-muted-foreground")}
-            />
-            <div className="flex-1">
-              <p className="text-sm font-medium">Status</p>
-              <p className="text-xs text-muted-foreground">
-                {user.verification === "verified" ? "Verified on 20 Jul 2026" : "Not verified"}
-              </p>
-            </div>
-            <StatusPill value={verifyStep === "pending" ? "under_review" : user.verification} />
-          </div>
-          {user.verification !== "verified" && (
-            <div className="mt-5 space-y-3">
-              {verifyStep === "pending" ? (
-                <p className="flex items-center gap-2 rounded-2xl bg-info-soft p-4 text-sm text-info">
-                  <Clock className="size-4" /> Submitted. We&apos;ll notify you once reviewed (simulated).
-                </p>
-              ) : (
-                <>
-                  <ol className="space-y-2 text-sm">
-                    {["Government-issued ID", "Selfie check", "Proof of address (may be required)"].map((s, i) => (
-                      <li key={s} className="flex items-center gap-3 rounded-xl border p-3">
-                        <span className="flex size-6 items-center justify-center rounded-full bg-secondary text-xs">
-                          {i + 1}
-                        </span>
-                        {s}
-                      </li>
-                    ))}
-                  </ol>
-                  <Button
-                    disabled={verifyStep === "uploading"}
-                    onClick={async () => {
-                      setVerifyStep("uploading");
-                      await new Promise((r) => setTimeout(r, 1200));
-                      setVerifyStep("pending");
-                      toast.success("Verification submitted (simulated)");
-                    }}
-                  >
-                    {verifyStep === "uploading" ? <Loader2 className="animate-spin" /> : <Upload />} Start verification
-                  </Button>
-                </>
+          {user.accountType === "institution" ? (
+            <p className="text-sm text-muted-foreground">
+              Organisations are verified from{" "}
+              <Link href="/workspace/profile" className="font-medium text-foreground underline">
+                your organisation profile
+              </Link>
+              .
+            </p>
+          ) : user.authSource === "supabase" ? (
+            <IdentityVerification />
+          ) : (
+            <>
+              <DemoBanner className="mb-5">Verification is simulated. No documents are uploaded or stored.</DemoBanner>
+              <div className="flex items-center gap-4 rounded-2xl bg-secondary/60 p-4">
+                <ShieldCheck
+                  className={cn("size-8", user.verification === "verified" ? "text-success" : "text-muted-foreground")}
+                />
+                <div className="flex-1">
+                  <p className="text-sm font-medium">Status</p>
+                  <p className="text-xs text-muted-foreground">
+                    {user.verification === "verified" ? "Verified on 20 Jul 2026" : "Not verified"}
+                  </p>
+                </div>
+                <StatusPill value={verifyStep === "pending" ? "under_review" : user.verification} />
+              </div>
+              {user.verification !== "verified" && (
+                <div className="mt-5 space-y-3">
+                  {verifyStep === "pending" ? (
+                    <p className="flex items-center gap-2 rounded-2xl bg-info-soft p-4 text-sm text-info">
+                      <Clock className="size-4" /> Submitted. We&apos;ll notify you once reviewed (simulated).
+                    </p>
+                  ) : (
+                    <>
+                      <ol className="space-y-2 text-sm">
+                        {["Government-issued photo ID"].map((s, i) => (
+                          <li key={s} className="flex items-center gap-3 rounded-xl border p-3">
+                            <span className="flex size-6 items-center justify-center rounded-full bg-secondary text-xs">
+                              {i + 1}
+                            </span>
+                            {s}
+                          </li>
+                        ))}
+                      </ol>
+                      <Button
+                        disabled={verifyStep === "uploading"}
+                        onClick={async () => {
+                          setVerifyStep("uploading");
+                          await new Promise((r) => setTimeout(r, 1200));
+                          setVerifyStep("pending");
+                          toast.success("Verification submitted (simulated)");
+                        }}
+                      >
+                        {verifyStep === "uploading" ? <Loader2 className="animate-spin" /> : <Upload />} Start
+                        verification
+                      </Button>
+                    </>
+                  )}
+                </div>
               )}
-            </div>
+            </>
           )}
         </Panel>
       );
@@ -338,96 +350,47 @@ function Section({ id }: { id: SectionId }) {
               </div>
             </Panel>
           </form>
-          <Panel
-            title="Two-factor authentication"
-            description="Add a second step when signing in. (Interface only — not enforced in the demo.)"
-          >
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <Smartphone className="size-5 text-muted-foreground" />
-                <div>
-                  <p className="text-sm font-medium">Authenticator app</p>
-                  <p className="text-xs text-muted-foreground">{twoFA ? "Enabled" : "Not set up"}</p>
-                </div>
-              </div>
-              {twoFA ? (
-                <ConfirmDialog
-                  title="Turn off 2FA?"
-                  description="Your account will be less secure."
-                  destructive
-                  confirmLabel="Turn off"
-                  trigger={
-                    <Button variant="outline" size="sm">
-                      Disable
-                    </Button>
-                  }
-                  onConfirm={() => {
-                    setTwoFA(false);
-                    toast("2FA disabled");
+          {user.authSource === "supabase" ? (
+            <Panel title="Signed-in devices" description="Lost a phone or used a shared computer?">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-muted-foreground">Sign out everywhere except this browser.</p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={async () => {
+                    const { error } = (await getSupabase()?.auth.signOut({ scope: "others" })) ?? { error: null };
+                    if (error) toast.error(authErrorMessage(error));
+                    else toast.success("Signed out of your other devices");
                   }}
-                />
-              ) : (
-                <Button size="sm" onClick={() => setSetup2FA(true)}>
-                  Set up
-                </Button>
-              )}
-            </div>
-            {setup2FA && !twoFA && (
-              <div className="mt-5 grid gap-5 rounded-2xl bg-secondary/60 p-5 sm:grid-cols-[140px_1fr]">
-                <div
-                  className="grid aspect-square grid-cols-7 gap-0.5 rounded-xl bg-white p-2"
-                  aria-label="QR code placeholder"
                 >
-                  {Array.from({ length: 49 }, (_, i) => (
-                    <span key={i} className={(i * 7) % 3 === 0 || i % 5 === 0 ? "bg-[#141414]" : ""} />
-                  ))}
-                </div>
-                <div>
-                  <p className="text-sm">Scan with your authenticator app, then enter the 6-digit code.</p>
-                  <div className="mt-3 flex gap-2">
-                    <Input
-                      placeholder="000000"
-                      inputMode="numeric"
-                      maxLength={6}
-                      className="max-w-[140px] tabular"
-                      aria-label="6-digit code"
-                    />
-                    <Button
-                      onClick={() => {
-                        setTwoFA(true);
-                        setSetup2FA(false);
-                        toast.success("2FA enabled (simulated)");
-                      }}
-                    >
-                      Verify
-                    </Button>
-                  </div>
-                </div>
+                  Sign out other devices
+                </Button>
               </div>
-            )}
-          </Panel>
-          <Panel title="Active sessions">
-            <ul className="divide-y text-sm">
-              {[
-                { d: "Chrome on macOS", l: "Lagos, NG · this device", cur: true },
-                { d: "Safari on iPhone", l: "Lagos, NG · 2 days ago" },
-              ].map((s) => (
-                <li key={s.d} className="flex items-center justify-between py-3">
-                  <span>
-                    <span className="block font-medium">{s.d}</span>
-                    <span className="text-xs text-muted-foreground">{s.l}</span>
-                  </span>
-                  {s.cur ? (
-                    <StatusPill value="active" />
-                  ) : (
-                    <Button variant="ghost" size="sm" onClick={() => toast("Session revoked (simulated)")}>
-                      Revoke
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </Panel>
+            </Panel>
+          ) : (
+            <Panel title="Active sessions">
+              <ul className="divide-y text-sm">
+                {[
+                  { d: "Chrome on macOS", l: "Lagos, NG · this device", cur: true },
+                  { d: "Safari on iPhone", l: "Lagos, NG · 2 days ago" },
+                ].map((s) => (
+                  <li key={s.d} className="flex items-center justify-between py-3">
+                    <span>
+                      <span className="block font-medium">{s.d}</span>
+                      <span className="text-xs text-muted-foreground">{s.l}</span>
+                    </span>
+                    {s.cur ? (
+                      <StatusPill value="active" />
+                    ) : (
+                      <Button variant="ghost" size="sm" onClick={() => toast("Session revoked (simulated)")}>
+                        Revoke
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
         </div>
       );
     case "notifications":

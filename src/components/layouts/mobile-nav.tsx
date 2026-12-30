@@ -4,7 +4,6 @@ import { usePathname } from "next/navigation";
 import { Briefcase, Home, Plus, Rocket, Trophy } from "lucide-react";
 import { useSession } from "@/stores/session-store";
 import { useHydrated } from "@/hooks/use-hydrated";
-import { getInstitution } from "@/mocks/institutions";
 import { cn } from "@/lib/utils";
 
 /**
@@ -16,7 +15,7 @@ export function MobileNav() {
   const pathname = usePathname();
   const hydrated = useHydrated();
   const user = useSession((s) => (hydrated ? s.user : null));
-  const org = user?.accountType === "institution" ? getInstitution(user.orgId ?? "") : undefined;
+  const org = user?.accountType === "institution";
   const items = [
     { href: "/feed", label: "Home", Icon: Home },
     { href: "/opportunities", label: "Opportunities", Icon: Briefcase },

@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { AuthorAvatar } from "@/features/social/author-avatar";
 import { OpportunityCard } from "@/features/opportunities/opportunity-card";
 import { useResolveFeedItem } from "@/features/opportunities/use-feed";
-import { useMyApplications } from "@/features/opportunities/use-my-applications";
+import { useMyApplications, useMyApplicationsReady } from "@/features/opportunities/use-my-applications";
 import { useOpportunities } from "@/stores/opportunity-store";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useResolveOpportunity } from "@/features/opportunities/use-resolve-opportunity";
@@ -41,6 +41,7 @@ function Applications() {
   const initialStage = useSearchParams().get("stage");
   const hydrated = useHydrated();
   const apps = useMyApplications();
+  const ready = useMyApplicationsReady();
   const saved = useOpportunities((s) => s.saved);
   const getOpportunity = useResolveOpportunity();
   const resolveFeed = useResolveFeedItem();
@@ -89,7 +90,9 @@ function Applications() {
         ))}
       </div>
 
-      {hydrated && list.length === 0 ? (
+      {!ready ? (
+        <div className="h-40 animate-pulse rounded-3xl bg-secondary" />
+      ) : list.length === 0 ? (
         <EmptyState
           title="No applications here"
           description="When you apply for an opportunity, you'll track it here."
@@ -97,8 +100,8 @@ function Applications() {
       ) : (
         <ul className="divide-y overflow-hidden rounded-3xl border bg-card">
           {list.map((a) => {
-            const o = getOpportunity(a.opportunityId);
-            const org = o ? getInstitution(o.orgId) : undefined;
+            const o = a.opportunity ?? getOpportunity(a.opportunityId);
+            const org = o ? (o.org ?? getInstitution(o.orgId)) : undefined;
             if (!o || !org) return null;
             return (
               <li key={a.id}>

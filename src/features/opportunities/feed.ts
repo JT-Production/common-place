@@ -80,7 +80,7 @@ function compensationOf(amount: unknown, text?: string): Compensation {
 }
 
 export function fromOpportunity(o: Opportunity): FeedItem {
-  const org = getInstitution(o.orgId);
+  const org = o.org ?? getInstitution(o.orgId);
   const region = regionFromPlace(o.location);
   return {
     id: o.id,

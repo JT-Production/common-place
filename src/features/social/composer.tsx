@@ -13,7 +13,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { categories } from "@/mocks/categories";
 import { raises } from "@/mocks/raises";
 import { useCreatorRaises } from "@/features/raises/use-raises";
-import { getInstitution } from "@/mocks/institutions";
+import { useMyOrg } from "@/features/workspace/use-org-data";
 import { unsplash } from "@/mocks/media";
 import { profileForUser } from "@/lib/people";
 import { now } from "@/lib/formatters";
@@ -71,6 +71,7 @@ export function Composer({ className, onPosted }: { className?: string; onPosted
     setFiles((cur) => cur.filter((f) => f.url !== url));
   };
 
+  const { org: myOrg } = useMyOrg();
   if (!hydrated) return <div className={cn("h-32 rounded-3xl border bg-card", className)} />;
   if (!user)
     return (
@@ -84,7 +85,7 @@ export function Composer({ className, onPosted }: { className?: string; onPosted
       </div>
     );
 
-  const org = user.accountType === "institution" ? getInstitution(user.orgId ?? "") : undefined;
+  const org = user.accountType === "institution" ? myOrg : undefined;
   const me = profileForUser(user);
   const authorView = org
     ? { type: "org" as const, name: org.name, avatar: org.logo }

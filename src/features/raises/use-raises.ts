@@ -115,19 +115,32 @@ export function useAdminRaises() {
   };
 }
 
-/** Admin nav badges: Raises waiting for review and pending extension requests (real-DB mode). */
+/**
+ * Admin nav badges (real-DB mode): Raises waiting for review, extension requests, reports, support tickets and
+ * contact messages, IDs and organisations waiting for verification. Missing tables (before 0007) count as 0.
+ */
 export function useAdminRaiseQueue(enabled: boolean) {
   const q = useQuery({
     queryKey: ["raises", "admin-queue"],
     queryFn: async () => {
       const c = sb();
-      const [r, e, rep, t] = await Promise.all([
+      const [r, e, rep, t, ids, orgs, contact] = await Promise.all([
         c.from("raises").select("id", { count: "exact", head: true }).eq("status", "pending"),
         c.from("raise_extensions").select("id", { count: "exact", head: true }).eq("status", "pending"),
         c.from("content_reports").select("id", { count: "exact", head: true }).in("status", ["open", "investigating"]),
         c.from("support_tickets").select("id", { count: "exact", head: true }).eq("status", "open"),
+        c.from("verification_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
+        c.from("organisations").select("id", { count: "exact", head: true }).eq("verification", "pending"),
+        c.from("contact_messages").select("id", { count: "exact", head: true }).eq("status", "new"),
       ]);
-      return { reviews: r.count ?? 0, extensions: e.count ?? 0, reports: rep.count ?? 0, tickets: t.count ?? 0 };
+      return {
+        reviews: r.count ?? 0,
+        extensions: e.count ?? 0,
+        reports: rep.count ?? 0,
+        tickets: (t.count ?? 0) + (contact.count ?? 0),
+        verification: ids.count ?? 0,
+        institutions: orgs.count ?? 0,
+      };
     },
     enabled: BACKEND && enabled,
     staleTime: 30_000,
@@ -137,5 +150,7 @@ export function useAdminRaiseQueue(enabled: boolean) {
     extensions: q.data?.extensions || undefined,
     reports: q.data?.reports || undefined,
     tickets: q.data?.tickets || undefined,
+    verification: q.data?.verification || undefined,
+    institutions: q.data?.institutions || undefined,
   };
 }

@@ -16,6 +16,7 @@ import * as feedDb from "@/lib/backend/feed";
 import { useOpportunities } from "@/stores/opportunity-store";
 import { useOpportunityFeed, type ReviewDecision } from "@/stores/opportunity-feed-store";
 import { useSession } from "@/stores/session-store";
+import { usePublicOpportunities } from "./use-db-opportunities";
 import { dedupe, fromExternal, fromOpportunity, type FeedItem } from "./feed";
 import type { ExternalListing, ExternalSource, ListingAvailability, ListingReport, ListingReportReason } from "@/types";
 
@@ -93,23 +94,28 @@ export function useFeedItems() {
   const localOpps = useOpportunities((s) => s.localOpportunities);
   const statusOverrides = useOpportunities((s) => s.opportunityStatus);
   const ext = useExternalState();
+  // Real mode: organisations' published opportunities from Supabase (no demo organisations).
+  const db = usePublicOpportunities();
   return useMemo(() => {
-    const commonplace = [...localOpps, ...opportunities]
-      .map((o) => ({ ...o, status: statusOverrides[o.id] ?? o.status }))
-      .filter((o) => o.status === "open" || o.status === "closed")
-      .map(fromOpportunity);
+    const source = BACKEND
+      ? (db.data ?? [])
+      : [...localOpps, ...opportunities].map((o) => ({ ...o, status: statusOverrides[o.id] ?? o.status }));
+    const commonplace = source.filter((o) => o.status === "open" || o.status === "closed").map(fromOpportunity);
     const external = ext.listings.filter(ext.isListed).map((l) => fromExternal(l, ext.checks[l.id]));
     const { items, removed } = dedupe([...commonplace, ...external]);
-    return { items, duplicates: removed, external, ready: ext.ready };
-  }, [localOpps, statusOverrides, ext]);
+    return { items, duplicates: removed, external, ready: ext.ready && (!BACKEND || db.isFetched) };
+  }, [localOpps, statusOverrides, ext, db.data, db.isFetched]);
 }
 
 /** Resolve any saved opportunity id (Commonplace or external) to a FeedItem, even if no longer listed. */
 export function useResolveFeedItem() {
   const localOpps = useOpportunities((s) => s.localOpportunities);
   const ext = useExternalState();
+  const db = usePublicOpportunities();
   return (id: string): FeedItem | undefined => {
-    const o = opportunities.find((x) => x.id === id) ?? localOpps.find((x) => x.id === id);
+    const o = BACKEND
+      ? db.data?.find((x) => x.id === id)
+      : (opportunities.find((x) => x.id === id) ?? localOpps.find((x) => x.id === id));
     if (o) return fromOpportunity(o);
     const l = ext.getById(id);
     if (!l) return undefined;

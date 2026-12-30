@@ -7,16 +7,19 @@ import { PageHeader } from "@/components/shared/headers";
 import { FormField } from "@/components/shared/form-field";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 import { AuthorAvatar } from "@/features/social/author-avatar";
 import { useOrgData } from "@/features/workspace/use-org-data";
+import { OrgPending } from "@/features/workspace/org-pending";
+import { LiveOrgProfile } from "@/features/workspace/org-profile-form";
+import type { DbInstitution } from "@/lib/backend/orgs";
 import { orgKindLabels } from "@/mocks/institutions";
 
-/** Organisation profile (WDP §4.3). Edits are simulated; verification is reviewed by admins. */
+/** Organisation profile (WDP §4.3). Real mode: LiveOrgProfile (Supabase). Demo: edits are simulated. */
 export default function WorkspaceProfile() {
-  const { hydrated, org, user } = useOrgData();
+  const { hydrated, org, user, live, error } = useOrgData();
   const [saving, setSaving] = useState(false);
-  if (!hydrated || !org || !user) return <Skeleton className="h-96 w-full rounded-3xl" />;
+  if (!hydrated || !org || !user) return <OrgPending error={error} />;
+  if (live) return <LiveOrgProfile org={org as DbInstitution} />;
   const verified = org.verification === "verified";
 
   return (

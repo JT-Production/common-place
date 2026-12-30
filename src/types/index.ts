@@ -418,6 +418,10 @@ export type Opportunity = {
   /** Funding initiatives: declared budget and committed/distributed so far. */
   budget?: { declared: number; committed: number; distributed: number };
   image: string;
+  /** Database opportunities carry their organisation (the demo looks it up in mocks/institutions). */
+  org?: Pick<Institution, "id" | "slug" | "name" | "logo" | "kind" | "location" | "verification">;
+  /** Set when a Commonplace admin unpublished it. */
+  unpublishedReason?: string;
 };
 
 export type ApplicationStatus =

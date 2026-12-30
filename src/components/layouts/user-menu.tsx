@@ -15,7 +15,7 @@ import {
 import { useSession, type Persona } from "@/stores/session-store";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { DEMO_MODE } from "@/config/demo";
-import { getInstitution } from "@/mocks/institutions";
+import { useMyOrg } from "@/features/workspace/use-org-data";
 
 const personaLabel: Record<Persona, string> = { member: "individual", institution: "institution", admin: "admin" };
 const personaHome: Record<Persona, string> = { member: "/feed", institution: "/workspace", admin: "/admin" };
@@ -24,8 +24,9 @@ export function UserMenu() {
   const hydrated = useHydrated();
   const { user, signOut, signIn } = useSession();
   const router = useRouter();
+  const { org: myOrg } = useMyOrg();
   if (!hydrated || !user) return null;
-  const org = user.accountType === "institution" ? getInstitution(user.orgId ?? "") : undefined;
+  const org = user.accountType === "institution" ? myOrg : undefined;
   const current: Persona =
     user.role === "admin" ? "admin" : user.accountType === "institution" ? "institution" : "member";
   const switchTo = (["member", "institution", "admin"] as Persona[]).filter((p) => p !== current);

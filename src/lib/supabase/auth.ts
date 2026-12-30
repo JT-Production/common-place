@@ -39,8 +39,15 @@ export type ProfileWrite = Partial<
   >
 >;
 
-/** Map a Supabase auth user + profile row to the app's `User`. Supabase accounts are always individuals. */
-export function toAppUser(auth: AuthUser, row: ProfileRow | null): User {
+/**
+ * Map a Supabase auth user + profile row to the app's `User`. Organisation logins (account_type 'institution')
+ * also carry their organisation's id, name and verification (see 0007_orgs_verification.sql).
+ */
+export function toAppUser(
+  auth: AuthUser,
+  row: ProfileRow | null,
+  org?: { id: string; name: string; verification: User["verification"] } | null,
+): User {
   const name = row?.name || (auth.user_metadata?.name as string | undefined) || auth.email?.split("@")[0] || "Member";
   return {
     id: auth.id,
@@ -51,8 +58,10 @@ export function toAppUser(auth: AuthUser, row: ProfileRow | null): User {
     avatar: row?.avatar_url ?? "",
     // Set by an admin in SQL (see supabase/migrations/0002_phase0.sql). The browser can't change it.
     role: row?.role === "admin" ? "admin" : "member",
-    accountType: "individual",
-    verification: row?.verification ?? "unverified",
+    accountType: row?.account_type === "institution" ? "institution" : "individual",
+    ...(row?.account_type === "institution" && org ? { orgId: org.id, orgName: org.name } : {}),
+    // Organisations show their organisation's verification; individuals their identity check.
+    verification: (row?.account_type === "institution" ? org?.verification : row?.verification) ?? "unverified",
     status: row?.status ?? "active",
     country: row?.country ?? "",
     joinedAt: row?.created_at ?? auth.created_at,
@@ -82,7 +91,14 @@ export async function loadAppUser(sb: SupabaseClient, auth: AuthUser, fallback?:
     console.warn("[supabase] could not load profile:", error.message);
     return fallback?.id === auth.id ? fallback : toAppUser(auth, null);
   }
-  return toAppUser(auth, data);
+  if (data?.account_type !== "institution") return toAppUser(auth, data);
+  const org = await sb
+    .from("organisations")
+    .select("id, name, verification")
+    .eq("owner_id", auth.id)
+    .maybeSingle<{ id: string; name: string; verification: User["verification"] }>();
+  if (org.error) console.warn("[supabase] could not load organisation:", org.error.message);
+  return toAppUser(auth, data, org.data);
 }
 
 /**

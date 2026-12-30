@@ -23,10 +23,12 @@ What's real today, what's still simulated, and the order to connect the rest. Ea
 | Raises (create, review, publish, updates, extensions, saves, leaderboard)            | ✅     | `0005`; schedule `close_ended_raises` ([guide](docs/phase-3-setup.md))                                  |
 | Admin console: overview, users, verification, reports, support, audit log, analytics | ✅     | `0006` ([guide](docs/admin-support-setup.md))                                                           |
 | Support tickets                                                                      | ✅     | `0006`                                                                                                  |
-| Identity verification (KYC)                                                          | 🟡     | Admins mark members verified by hand; ID-check provider in Phase 7                                      |
+| Identity verification (government ID, reviewed by hand)                              | 🟡     | `0007`: ID upload + admin queue; needs running ([guide](docs/orgs-verification-setup.md))               |
+| Contact form → admin Support, suspended creators' Raises hidden, 2FA removed         | 🟡     | `0007`                                                                                                  |
+| Link previews (Open Graph images), sitemap.xml, robots.txt                           | ✅     | Set `NEXT_PUBLIC_SITE_URL` in production                                                                |
 | Contributions & payments, refunds, disputes                                          | ⬜     | "Contributions opening soon" until Phase 4                                                              |
 | Payouts & proof of purchase                                                          | ⬜     | Demo only (Phase 5)                                                                                     |
-| Institution accounts, Commonplace opportunities & applications                       | ⬜     | Demo personas only (Phase 6)                                                                            |
+| Organisation logins, verification, opportunities & applications                      | 🟡     | `0007`: code done; run the migration ([guide](docs/orgs-verification-setup.md))                         |
 | Vendors & fulfilment                                                                 | ⬜     | Switched off for the MVP                                                                                |
 | Error monitoring, product analytics, search index                                    | ⬜     | Phase 8                                                                                                 |
 
@@ -133,19 +135,19 @@ _Later (switched off):_ the original vendor model — Commonplace assigns a part
 
 ---
 
-## Phase 6 — Institutions & Commonplace opportunities _(~2–3 weeks)_
+## Phase 6 — Institutions & Commonplace opportunities ✅ code done — run `0007_orgs_verification.sql`
 
-1. Move institution sign-up from the demo to Supabase: `account_type = 'institution'` and an `institutions` table, with team members.
-2. Organisation verification: document upload plus manual admin review, before they can publish.
-3. Institutions post opportunities (`opportunities` table); they appear in the feed as **On Commonplace**.
-4. Applications: apply form, documents in private Storage, status pipeline, reviewer notes, emails to applicants.
+1. ✅ Organisation sign-up on Supabase: each organisation has its own login (`account_type = 'institution'`) and an `organisations` row. _Team members: later._
+2. ✅ Light verification: website, official email and a description, checked by hand in `/admin/institutions`. No certificate upload.
+3. ✅ Verified organisations publish grants, opportunities and sponsorships straight away (`org_opportunities`); admins can unpublish. Followers are notified.
+4. ✅ Applications: apply form with documents in private Storage, status pipeline, private reviewer notes, in-app notifications. _Emails to applicants: with Resend._
 
 ---
 
 ## Phase 7 — Trust, safety & verification _(ongoing; start before payments go live)_
 
 1. One `reports` table for every kind (Raise, post, user, listing) and a server-side moderation queue. Every action is audited.
-2. Identity verification through a provider (Nigerian options include Smile ID, Dojah and Prembly). Store results, **not** raw ID images.
+2. Identity verification through a provider (Nigerian options include Smile ID, Dojah and Prembly). Store results, **not** raw ID images. _MVP: members upload a government ID to a private bucket and an admin checks it by hand (`0007`)._
 3. Rate limits on posting, reporting and applying; abuse detection on new accounts.
 4. Data protection: Nigeria Data Protection Act 2023 duties — a privacy notice, consent, data-subject requests and breach process — plus a data-retention policy.
 
@@ -156,7 +158,7 @@ _Later (switched off):_ the original vendor model — Commonplace assigns a part
 - Separate **staging** and **production** Supabase projects; migrations run from the repo, not by hand.
 - Error monitoring (e.g. Sentry) and product analytics (e.g. PostHog).
 - Automated tests in CI: the Playwright flows (sign-up → onboarding, feed filters, admin review) on every change.
-- SEO: sitemap, Open Graph images, `noindex` where appropriate (external listings already are).
+- ✅ SEO: sitemap, Open Graph images, `noindex` where appropriate (done in the MVP batch).
 - Backups (Supabase point-in-time recovery on a paid plan), uptime alerts, a status page.
 - Replace demo images and avatars (Unsplash/pravatar) and remove the demo banners.
 
