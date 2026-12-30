@@ -24,6 +24,7 @@ import {
 import { getCreator } from "@/mocks/creators";
 import { formatDate } from "@/lib/formatters";
 import type { ApplicationStatus } from "@/types";
+import { NewTabLink } from "@/components/shared/new-tab-link";
 
 export default function ReviewApplicationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -132,14 +133,12 @@ export default function ReviewApplicationPage({ params }: { params: Promise<{ id
             {live && app.portfolioUrl && (
               <div>
                 <p className="text-xs font-medium text-muted-foreground">Portfolio / work sample</p>
-                <a
+                <NewTabLink
                   href={app.portfolioUrl}
-                  target="_blank"
-                  rel="noopener noreferrer nofollow"
                   className="mt-1 inline-flex items-center gap-1 text-sm font-medium break-all underline"
                 >
                   {app.portfolioUrl} <ExternalLink className="size-3.5 shrink-0" />
-                </a>
+                </NewTabLink>
               </div>
             )}
             {live ? (

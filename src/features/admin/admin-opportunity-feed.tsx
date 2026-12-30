@@ -42,6 +42,7 @@ import { useAdmin } from "@/stores/admin-store";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { formatDate, formatNumber, relative } from "@/lib/formatters";
 import type { ExternalListing, ExternalSource } from "@/types";
+import { NewTabLink } from "@/components/shared/new-tab-link";
 
 const TABS = ["overview", "review", "add", "listings", "sources", "reports", "commonplace"] as const;
 type Tab = (typeof TABS)[number];
@@ -320,14 +321,9 @@ function ReviewQueue({ pending }: { pending: ExternalListing[] }) {
                   <span className="rounded-full bg-secondary px-2.5 py-0.5">
                     {l.closesAt ? `Closes ${formatDate(l.closesAt, "d MMM")}` : "Rolling"}
                   </span>
-                  <a
-                    href={l.url}
-                    className="truncate rounded-full border px-2.5 py-0.5 text-muted-foreground"
-                    target="_blank"
-                    rel="noopener noreferrer nofollow"
-                  >
+                  <NewTabLink href={l.url} className="truncate rounded-full border px-2.5 py-0.5 text-muted-foreground">
                     {new URL(l.url).hostname}
-                  </a>
+                  </NewTabLink>
                 </div>
                 {flags.length > 0 && (
                   <ul className="mt-3 space-y-1">

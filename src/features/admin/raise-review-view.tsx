@@ -15,6 +15,7 @@ import { EvidenceList, LiveRaiseReviewActions } from "@/features/admin/admin-rai
 import type { RaiseWithCreator } from "@/services/types";
 import type { users } from "@/mocks/users";
 import type { reports } from "@/mocks/admin";
+import { NewTabLink } from "@/components/shared/new-tab-link";
 
 export type RaiseAuditEntry = Awaited<ReturnType<typeof fetchRaiseAudit>>[number];
 
@@ -78,9 +79,9 @@ export function RaiseReviewView({
         description={`${getCategory(raise.categorySlug)?.name ?? "Uncategorised"} · submitted ${formatDate((raise as LiveRaise).submittedAt ?? raise.createdAt)}`}
         actions={
           <Button asChild variant="outline">
-            <Link href={`/raises/${raise.slug}`} target="_blank">
+            <NewTabLink href={`/raises/${raise.slug}`}>
               <ExternalLink /> Public view
-            </Link>
+            </NewTabLink>
           </Button>
         }
       />

@@ -5,7 +5,6 @@
  * official email and description — no certificate uploads.
  */
 import { useState } from "react";
-import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, ExternalLink, Globe, Loader2, Mail, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
@@ -31,6 +30,7 @@ import { orgKindLabels } from "@/mocks/institutions";
 import { opportunityTypeLabels } from "@/mocks/opportunities";
 import { formatDate, formatNumber } from "@/lib/formatters";
 import type { Opportunity } from "@/types";
+import { NewTabLink } from "@/components/shared/new-tab-link";
 
 const sb = () => getSupabase()!;
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -201,9 +201,9 @@ function OrgReviewDialog({ org, onClose }: { org: AdminOrg | null; onClose: () =
                   <dt className="sr-only">Website</dt>
                   <dd className="min-w-0 break-all">
                     {org.website ? (
-                      <a href={org.website} target="_blank" rel="noopener noreferrer nofollow" className="underline">
+                      <NewTabLink href={org.website} className="underline">
                         {org.website}
-                      </a>
+                      </NewTabLink>
                     ) : (
                       <span className="text-muted-foreground">No website</span>
                     )}
@@ -245,9 +245,9 @@ function OrgReviewDialog({ org, onClose }: { org: AdminOrg | null; onClose: () =
             </div>
             <div className="flex flex-wrap items-center gap-2 border-t pt-4">
               <Button asChild variant="ghost" size="sm">
-                <Link href={`/org/${org.slug}`} target="_blank">
+                <NewTabLink href={`/org/${org.slug}`}>
                   Public page <ExternalLink />
-                </Link>
+                </NewTabLink>
               </Button>
               <span className="flex-1" />
               {org.verification === "verified" ? (
@@ -343,14 +343,10 @@ export function LiveAdminOpportunities({ embedded = false }: { embedded?: boolea
               header: "Opportunity",
               hideOnMobile: true,
               cell: (o) => (
-                <Link
-                  href={`/opportunities/${o.slug}`}
-                  target="_blank"
-                  className="block max-w-[280px] min-w-0 hover:underline"
-                >
+                <NewTabLink href={`/opportunities/${o.slug}`} className="block max-w-[280px] min-w-0 hover:underline">
                   <span className="block truncate font-medium">{o.title}</span>
                   <span className="block text-xs text-muted-foreground">{opportunityTypeLabels[o.type]}</span>
-                </Link>
+                </NewTabLink>
               ),
             },
             { key: "org", header: "Organisation", cell: (o) => o.org?.name ?? "—" },

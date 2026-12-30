@@ -62,6 +62,7 @@ import { getCategory } from "@/mocks/categories";
 import { useSession } from "@/stores/session-store";
 import { formatDate, formatMoney, formatNumber, relative } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
+import { NewTabLink } from "@/components/shared/new-tab-link";
 
 const sb = () => getSupabase()!;
 
@@ -528,9 +529,9 @@ export function LiveUserDetail({ id }: { id: string }) {
             {!u.onboarded && <StatusPill value="onboarding" />}
             {u.username && (
               <Button asChild size="sm" variant="ghost">
-                <Link href={`/u/${u.username}`} target="_blank">
+                <NewTabLink href={`/u/${u.username}`}>
                   Public profile <ArrowUpRight />
-                </Link>
+                </NewTabLink>
               </Button>
             )}
           </div>

@@ -18,6 +18,7 @@ import { getSupabase } from "@/lib/supabase/client";
 import { applyToOpportunity, DOC_ACCEPT, uploadPrivateFile, validateDoc } from "@/lib/backend/orgs";
 import { formatDate, todayIso } from "@/lib/formatters";
 import { useDbOpportunity, useMyDbApplications } from "./use-db-opportunities";
+import { NewTabLink } from "@/components/shared/new-tab-link";
 
 const BUCKET = "application-docs";
 const MAX_EXTRA = 3;
@@ -160,9 +161,9 @@ export function DbApplyForm({ slug }: { slug: string }) {
             Applying as <span className="font-medium">{user.name}</span> — your public profile and portfolio are shared
             with {org.name}.
           </span>
-          <Link href={`/u/${user.username}`} target="_blank" className="shrink-0 text-xs font-medium underline">
+          <NewTabLink href={`/u/${user.username}`} className="shrink-0 text-xs font-medium underline">
             Preview
-          </Link>
+          </NewTabLink>
         </div>
         <FormField
           id="pitch"
