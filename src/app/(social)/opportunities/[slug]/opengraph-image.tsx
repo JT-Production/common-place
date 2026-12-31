@@ -20,7 +20,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
   if (!o || o.status === "draft" || o.status === "unpublished")
     return ogImage({ eyebrow: "Opportunities", title: "Grants, residencies and work for creators" });
   const org = o.org ?? getInstitution(o.orgId);
-  const [image, avatar] = await Promise.all([embedImage(o.image), embedImage(org?.logo)]);
+  const [image, avatar] = await Promise.all([embedImage(o.image), embedImage(org?.logo, 256)]);
   const value = opportunityValue(o);
   return ogImage({
     eyebrow: [opportunityTypeLabels[o.type], o.remote ? "Remote" : o.location].filter(Boolean).join(" · "),

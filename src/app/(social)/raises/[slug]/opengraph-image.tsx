@@ -17,7 +17,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
     : await raisesService.getBySlug(slug);
   if (!r || !PUBLIC_STATUSES.includes(r.status))
     return ogImage({ eyebrow: "Raise", title: "Fund what people are building", subtitle: "Commonplace" });
-  const [image, avatar] = await Promise.all([embedImage(r.image), embedImage(r.creator.avatar)]);
+  const [image, avatar] = await Promise.all([embedImage(r.image), embedImage(r.creator.avatar, 256)]);
   return ogImage({
     eyebrow: r.status === "completed" ? "Funded Raise" : "Raise",
     title: r.title,

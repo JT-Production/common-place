@@ -22,7 +22,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RaiseMediaGallery } from "@/features/raises/components/media-gallery";
-import { ContributePanelActions, ReportDialog, ShareButton } from "@/features/raises/components/raise-actions";
+import { ContributePanelActions, ReportDialog } from "@/features/raises/components/raise-actions";
+import { OwnerShareCallout, RaiseVisitTracker, ShareRaiseButton } from "@/features/raises/components/share-raise";
 import { raisesService } from "@/services/raises.service";
 import { recentContributionsFor } from "@/mocks/contributions";
 import { getCategory } from "@/mocks/categories";
@@ -86,10 +87,12 @@ export default async function RaisePage({
   const breakdownTotal = raise.breakdown.reduce((a, b) => a + b.amount, 0);
   const ext = raise.extensionRequest?.status === "approved" ? raise.extensionRequest : undefined;
   const raisePosts = BACKEND ? [] : postsByPerson(raise.creatorId).filter((p) => p.raiseId === raise.id);
+  const shareable = { slug: raise.slug, title: raise.title, creatorName: raise.creator.name, excerpt: raise.excerpt };
 
   return (
     <>
       <div>
+        {!preview && BACKEND && <RaiseVisitTracker raiseId={raise.id} creatorId={raise.creatorId} />}
         {preview && (
           <div className="mb-5 flex gap-3 rounded-2xl bg-orange-soft p-4 text-sm" role="status">
             <Info className="size-5 shrink-0" />
@@ -147,6 +150,8 @@ export default async function RaisePage({
                 <Link href={`/u/${raise.creator.username}`}>View profile</Link>
               </Button>
             </div>
+
+            {!preview && <OwnerShareCallout raise={shareable} raiseId={raise.id} creatorId={raise.creatorId} />}
 
             {ext && (
               <div className="mt-6 flex gap-3 rounded-2xl bg-orange-soft p-4 text-sm">
@@ -347,7 +352,7 @@ export default async function RaisePage({
                   <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <Users className="size-3.5" /> {formatNumber(raise.contributors)} people supported
                   </p>
-                  <ShareButton title={raise.title} />
+                  {!preview && <ShareRaiseButton raise={shareable} />}
                 </div>
               </Card>
               <Card className="p-5">
@@ -413,7 +418,7 @@ export default async function RaisePage({
       {/* Mobile sticky CTA — sits above content with safe-area padding */}
       <div className="fixed inset-x-0 bottom-[calc(max(env(safe-area-inset-bottom),12px)+68px)] z-30 px-4 lg:hidden">
         <div className="mx-auto flex max-w-sm items-center gap-2 rounded-full border bg-background/95 p-1.5 shadow-lg backdrop-blur">
-          <ShareButton title={raise.title} className="size-11 shrink-0 rounded-full" />
+          {!preview && <ShareRaiseButton raise={shareable} className="size-11 shrink-0 rounded-full" />}
           <Button
             asChild={!closed && !opening}
             variant="lime"

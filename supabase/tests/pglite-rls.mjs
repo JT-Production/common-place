@@ -26,6 +26,7 @@ for (const f of [
   "0005_raises.sql",
   "0006_admin_support.sql",
   "0007_orgs_verification.sql",
+  "0008_stars_sharing.sql",
 ]) {
   try {
     await db.exec(fs.readFileSync(M + f, "utf8"));
@@ -43,6 +44,7 @@ for (const f of [
   "0005_raises.sql",
   "0006_admin_support.sql",
   "0007_orgs_verification.sql",
+  "0008_stars_sharing.sql",
 ]) {
   try {
     await db.exec(fs.readFileSync(M + f, "utf8"));
@@ -790,104 +792,383 @@ if (failures) process.exit(1);
 
 // ═════════════ 0007: verification, contact, suspended creators, organisations ═════════════
 const before7 = failures;
-const O = "66666666-6666-6666-6666-666666666666", E = "77777777-7777-7777-7777-777777777777";
+const O = "66666666-6666-6666-6666-666666666666",
+  E = "77777777-7777-7777-7777-777777777777";
 await db.exec(`insert into auth.users (id,email,raw_user_meta_data) values ('${E}','e@x.com','{"name":"Efe","account_type":"admin"}');
   update public.profiles set username='efe' where id='${E}';`);
 T("0007 identity verification");
-await expect(E, `insert into storage.objects (bucket_id, name) values ('identity-docs','${E}/id-1.jpg')`, "Efe uploads ID");
-await expect(E, `insert into storage.objects (bucket_id, name) values ('identity-docs','${C}/x.jpg')`, "upload to another folder (expect DENY)", "deny");
-await expect(C, `select name from storage.objects where bucket_id='identity-docs'`, "Chi can't see Efe's ID", (r) => r.length === 0);
-await expect(E, `select submit_verification_request('Efe Ade', 'passport', 'Nigeria', '${C}/x.jpg')`, "submit someone else's path (expect DENY)", "deny");
-await expect(E, `select submit_verification_request('Efe Ade', 'passport', 'Nigeria', '${E}/missing.jpg')`, "submit missing file (expect DENY)", "deny");
-await expect(E, `select submit_verification_request('Efe Ade', 'passport', 'Nigeria', '${E}/id-1.jpg')`, "Efe submits ID");
-await expect(E, `select verification from profiles where id='${E}'`, "profile now pending", (r) => r[0].verification === "pending");
-await expect(E, `select submit_verification_request('Efe Ade', 'passport', 'Nigeria', '${E}/id-1.jpg')`, "second pending request (expect DENY)", "deny");
-await expect(E, `delete from storage.objects where bucket_id='identity-docs' and name='${E}/id-1.jpg' returning name`, "can't delete submitted ID", (r) => r.length === 0);
+await expect(
+  E,
+  `insert into storage.objects (bucket_id, name) values ('identity-docs','${E}/id-1.jpg')`,
+  "Efe uploads ID",
+);
+await expect(
+  E,
+  `insert into storage.objects (bucket_id, name) values ('identity-docs','${C}/x.jpg')`,
+  "upload to another folder (expect DENY)",
+  "deny",
+);
+await expect(
+  C,
+  `select name from storage.objects where bucket_id='identity-docs'`,
+  "Chi can't see Efe's ID",
+  (r) => r.length === 0,
+);
+await expect(
+  E,
+  `select submit_verification_request('Efe Ade', 'passport', 'Nigeria', '${C}/x.jpg')`,
+  "submit someone else's path (expect DENY)",
+  "deny",
+);
+await expect(
+  E,
+  `select submit_verification_request('Efe Ade', 'passport', 'Nigeria', '${E}/missing.jpg')`,
+  "submit missing file (expect DENY)",
+  "deny",
+);
+await expect(
+  E,
+  `select submit_verification_request('Efe Ade', 'passport', 'Nigeria', '${E}/id-1.jpg')`,
+  "Efe submits ID",
+);
+await expect(
+  E,
+  `select verification from profiles where id='${E}'`,
+  "profile now pending",
+  (r) => r[0].verification === "pending",
+);
+await expect(
+  E,
+  `select submit_verification_request('Efe Ade', 'passport', 'Nigeria', '${E}/id-1.jpg')`,
+  "second pending request (expect DENY)",
+  "deny",
+);
+await expect(
+  E,
+  `delete from storage.objects where bucket_id='identity-docs' and name='${E}/id-1.jpg' returning name`,
+  "can't delete submitted ID",
+  (r) => r.length === 0,
+);
 await expect(C, `select * from verification_requests`, "others see no requests", (r) => r.length === 0);
 await expect("anon", `select * from verification_requests`, "anon reads requests (expect DENY)", "deny");
-await expect(ADM, `select legal_name, document_path from verification_requests where status='pending'`, "admin sees the request", (r) => r.length === 1);
-await expect(ADM, `select name from storage.objects where bucket_id='identity-docs'`, "admin can open the document", (r) => r.length === 1);
+await expect(
+  ADM,
+  `select legal_name, document_path from verification_requests where status='pending'`,
+  "admin sees the request",
+  (r) => r.length === 1,
+);
+await expect(
+  ADM,
+  `select name from storage.objects where bucket_id='identity-docs'`,
+  "admin can open the document",
+  (r) => r.length === 1,
+);
 await expect(ADM, `select admin_set_verification('${E}', false, 'Photo is blurry')`, "admin declines");
-await expect(E, `select status, decision_reason from verification_requests`, "request rejected with reason", (r) => r[0].status === "rejected" && r[0].decision_reason === "Photo is blurry");
-await expect(E, `select verification from profiles where id='${E}'`, "profile back to unverified", (r) => r[0].verification === "unverified");
+await expect(
+  E,
+  `select status, decision_reason from verification_requests`,
+  "request rejected with reason",
+  (r) => r[0].status === "rejected" && r[0].decision_reason === "Photo is blurry",
+);
+await expect(
+  E,
+  `select verification from profiles where id='${E}'`,
+  "profile back to unverified",
+  (r) => r[0].verification === "unverified",
+);
 await db.exec(`insert into storage.objects (bucket_id, name) values ('identity-docs','${E}/id-2.jpg')`);
-await expect(E, `select submit_verification_request('Efe Ade', 'national_id', 'Nigeria', '${E}/id-2.jpg')`, "Efe resubmits");
+await expect(
+  E,
+  `select submit_verification_request('Efe Ade', 'national_id', 'Nigeria', '${E}/id-2.jpg')`,
+  "Efe resubmits",
+);
 await expect(ADM, `select admin_set_verification('${E}', true)`, "admin approves");
-await expect(E, `select status from verification_requests order by created_at desc limit 1`, "latest request approved", (r) => r[0].status === "approved");
-await expect(E, `select verification from profiles where id='${E}'`, "Efe verified", (r) => r[0].verification === "verified");
-await expect(E, `select submit_verification_request('Efe Ade', 'passport', 'Nigeria', '${E}/id-2.jpg')`, "already verified (expect DENY)", "deny");
-await expect(E, `select title from notifications where user_id='${E}' and kind='account' order by created_at`, "Efe told both outcomes", (r) => r.length >= 2);
+await expect(
+  E,
+  `select status from verification_requests order by created_at desc limit 1`,
+  "latest request approved",
+  (r) => r[0].status === "approved",
+);
+await expect(
+  E,
+  `select verification from profiles where id='${E}'`,
+  "Efe verified",
+  (r) => r[0].verification === "verified",
+);
+await expect(
+  E,
+  `select submit_verification_request('Efe Ade', 'passport', 'Nigeria', '${E}/id-2.jpg')`,
+  "already verified (expect DENY)",
+  "deny",
+);
+await expect(
+  E,
+  `select title from notifications where user_id='${E}' and kind='account' order by created_at`,
+  "Efe told both outcomes",
+  (r) => r.length >= 2,
+);
 
 T("0007 contact form");
-const [{ submit_contact_message: ref }] = await expect("anon", `select submit_contact_message('Visitor', 'v@example.com', 'press', 'Hello, I write for a magazine and would love to chat.')`, "anon sends contact message");
-if (ref < 5001) { failures++; console.log("  ✗ FAILED: ref starts at 5001"); }
-await expect("anon", `select submit_contact_message('Visitor', 'v@example.com', 'press', 'too short')`, "short message (expect DENY)", "deny");
-await expect("anon", `select submit_contact_message('Visitor', 'not-an-email', 'press', 'Hello, this is long enough to send though.')`, "bad email (expect DENY)", "deny");
-await expect("anon", `select submit_contact_message('Visitor', 'v@example.com', 'nonsense', 'Hello, this is long enough to send though.')`, "bad topic (expect DENY)", "deny");
-await expect("anon", `select submit_contact_message('Visitor', 'V@example.com', 'general', 'Second message from the same visitor here.')`, "2nd message ok");
-await expect(D, `select submit_contact_message('Dayo', 'v@example.com', 'general', 'Third message from the same email address.')`, "3rd message (signed in) ok");
-await expect("anon", `select submit_contact_message('Visitor', 'v@example.com', 'general', 'Fourth message within the hour, blocked.')`, "4th per email per hour (expect DENY)", "deny");
+const [{ submit_contact_message: ref }] = await expect(
+  "anon",
+  `select submit_contact_message('Visitor', 'v@example.com', 'press', 'Hello, I write for a magazine and would love to chat.')`,
+  "anon sends contact message",
+);
+if (ref < 5001) {
+  failures++;
+  console.log("  ✗ FAILED: ref starts at 5001");
+}
+await expect(
+  "anon",
+  `select submit_contact_message('Visitor', 'v@example.com', 'press', 'too short')`,
+  "short message (expect DENY)",
+  "deny",
+);
+await expect(
+  "anon",
+  `select submit_contact_message('Visitor', 'not-an-email', 'press', 'Hello, this is long enough to send though.')`,
+  "bad email (expect DENY)",
+  "deny",
+);
+await expect(
+  "anon",
+  `select submit_contact_message('Visitor', 'v@example.com', 'nonsense', 'Hello, this is long enough to send though.')`,
+  "bad topic (expect DENY)",
+  "deny",
+);
+await expect(
+  "anon",
+  `select submit_contact_message('Visitor', 'V@example.com', 'general', 'Second message from the same visitor here.')`,
+  "2nd message ok",
+);
+await expect(
+  D,
+  `select submit_contact_message('Dayo', 'v@example.com', 'general', 'Third message from the same email address.')`,
+  "3rd message (signed in) ok",
+);
+await expect(
+  "anon",
+  `select submit_contact_message('Visitor', 'v@example.com', 'general', 'Fourth message within the hour, blocked.')`,
+  "4th per email per hour (expect DENY)",
+  "deny",
+);
 await expect("anon", `select * from contact_messages`, "anon reads messages (expect DENY)", "deny");
 await expect(D, `select * from contact_messages`, "member reads none", (r) => r.length === 0);
-const msgs = await expect(ADM, `select id, ref, user_id from contact_messages order by ref`, "admin reads messages", (r) => r.length === 3 && r[2].user_id === D);
-await expect(D, `select admin_set_contact_status('${msgs[0].id}', 'resolved')`, "member resolves (expect DENY)", "deny");
+const msgs = await expect(
+  ADM,
+  `select id, ref, user_id from contact_messages order by ref`,
+  "admin reads messages",
+  (r) => r.length === 3 && r[2].user_id === D,
+);
+await expect(
+  D,
+  `select admin_set_contact_status('${msgs[0].id}', 'resolved')`,
+  "member resolves (expect DENY)",
+  "deny",
+);
 await expect(ADM, `select admin_set_contact_status('${msgs[0].id}', 'resolved')`, "admin resolves");
 
 T("0007 suspended creators");
-const pub = await as("anon", `select count(*)::int n from raises where creator_id='${C}'`, "anon sees Chi's public Raises");
-await expect(ADM, `select admin_set_user_status('${C}', 'suspended', 'Repeated policy breaches')`, "admin suspends Chi");
-await expect("anon", `select count(*)::int n from raises where creator_id='${C}'`, "Chi's Raises hidden", (r) => r[0].n === 0);
-await expect(C, `select count(*)::int n from raises where creator_id='${C}'`, "Chi still sees own", (r) => r[0].n >= pub[0].n);
-await expect(ADM, `select count(*)::int n from raises where creator_id='${C}'`, "admin still sees them", (r) => r[0].n >= pub[0].n);
+const pub = await as(
+  "anon",
+  `select count(*)::int n from raises where creator_id='${C}'`,
+  "anon sees Chi's public Raises",
+);
+await expect(
+  ADM,
+  `select admin_set_user_status('${C}', 'suspended', 'Repeated policy breaches')`,
+  "admin suspends Chi",
+);
+await expect(
+  "anon",
+  `select count(*)::int n from raises where creator_id='${C}'`,
+  "Chi's Raises hidden",
+  (r) => r[0].n === 0,
+);
+await expect(
+  C,
+  `select count(*)::int n from raises where creator_id='${C}'`,
+  "Chi still sees own",
+  (r) => r[0].n >= pub[0].n,
+);
+await expect(
+  ADM,
+  `select count(*)::int n from raises where creator_id='${C}'`,
+  "admin still sees them",
+  (r) => r[0].n >= pub[0].n,
+);
 await expect(ADM, `select admin_set_user_status('${C}', 'active', 'Appeal accepted')`, "admin reinstates Chi");
-await expect("anon", `select count(*)::int n from raises where creator_id='${C}'`, "Chi's Raises back", (r) => r[0].n === pub[0].n);
+await expect(
+  "anon",
+  `select count(*)::int n from raises where creator_id='${C}'`,
+  "Chi's Raises back",
+  (r) => r[0].n === pub[0].n,
+);
 
 T("0007 organisations");
 await db.exec(`insert into auth.users (id,email,raw_user_meta_data) values
   ('${O}','grants@lagosarts.org','{"account_type":"institution","org_name":"Lagos Arts Trust","org_kind":"foundation","name":"Ignored"}');`);
-await expect(ADM, `select account_type, onboarded, name from profiles where id in ('${O}','${E}') order by name`, "sign-up trigger sets account types", (r) =>
-  r.find((x) => x.name === "Lagos Arts Trust")?.account_type === "institution" && r.find((x) => x.name === "Efe")?.account_type === "individual");
-const [org] = await expect("anon", `select id, slug, kind, contact_email, verification from organisations where owner_id='${O}'`, "org row created", (r) =>
-  r[0].slug === "lagos-arts-trust" && r[0].kind === "foundation" && r[0].contact_email === "grants@lagosarts.org");
-await expect(O, `insert into raises (title, category_slug, goal_minor, deadline) values ('Org raise attempt', 'film', 5000, current_date + 10)`, "org creates a Raise (expect DENY)", "deny");
+await expect(
+  ADM,
+  `select account_type, onboarded, name from profiles where id in ('${O}','${E}') order by name`,
+  "sign-up trigger sets account types",
+  (r) =>
+    r.find((x) => x.name === "Lagos Arts Trust")?.account_type === "institution" &&
+    r.find((x) => x.name === "Efe")?.account_type === "individual",
+);
+const [org] = await expect(
+  "anon",
+  `select id, slug, kind, contact_email, verification from organisations where owner_id='${O}'`,
+  "org row created",
+  (r) =>
+    r[0].slug === "lagos-arts-trust" && r[0].kind === "foundation" && r[0].contact_email === "grants@lagosarts.org",
+);
+await expect(
+  O,
+  `insert into raises (title, category_slug, goal_minor, deadline) values ('Org raise attempt', 'film', 5000, current_date + 10)`,
+  "org creates a Raise (expect DENY)",
+  "deny",
+);
 await expect(O, `select submit_org_verification()`, "verify without details (expect DENY)", "deny");
-await expect(O, `update organisations set verification='verified' where id='${org.id}'`, "org self-verifies (expect DENY)", "deny");
-await expect(O, `update organisations set website='https://lagosarts.org', description='We fund emerging artists across Lagos with small grants.' where id='${org.id}' returning slug`, "org fills profile");
-await expect(D, `update organisations set name='Hijacked' where id='${org.id}' returning id`, "member edits org (no rows)", (r) => r.length === 0);
+await expect(
+  O,
+  `update organisations set verification='verified' where id='${org.id}'`,
+  "org self-verifies (expect DENY)",
+  "deny",
+);
+await expect(
+  O,
+  `update organisations set website='https://lagosarts.org', description='We fund emerging artists across Lagos with small grants.' where id='${org.id}' returning slug`,
+  "org fills profile",
+);
+await expect(
+  D,
+  `update organisations set name='Hijacked' where id='${org.id}' returning id`,
+  "member edits org (no rows)",
+  (r) => r.length === 0,
+);
 await expect(O, `select submit_org_verification()`, "org submits for verification");
 await expect(D, `select admin_set_org_verification('${org.id}', true)`, "member verifies org (expect DENY)", "deny");
-await expect(ADM, `select name, login_email, verification from admin_list_organisations()`, "admin lists orgs", (r) => r[0].verification === "pending" && r[0].login_email === "grants@lagosarts.org");
+await expect(
+  ADM,
+  `select name, login_email, verification from admin_list_organisations()`,
+  "admin lists orgs",
+  (r) => r[0].verification === "pending" && r[0].login_email === "grants@lagosarts.org",
+);
 
 T("0007 opportunities");
-const oppSql = (st) => `insert into org_opportunities (org_id, type, title, summary, closes_at, required_documents, status) values ('${org.id}', 'grant', 'Emerging Artist Grant', 'Small grants for emerging Lagos artists.', current_date + 20, '{CV}', '${st}') returning id, slug, status`;
+const oppSql = (st) =>
+  `insert into org_opportunities (org_id, type, title, summary, closes_at, required_documents, status) values ('${org.id}', 'grant', 'Emerging Artist Grant', 'Small grants for emerging Lagos artists.', current_date + 20, '{CV}', '${st}') returning id, slug, status`;
 await expect(O, oppSql("open"), "publish before verified (expect DENY)", "deny");
-const [opp] = await expect(O, oppSql("draft"), "org saves draft", (r) => r[0].slug.startsWith("emerging-artist-grant-"));
+const [opp] = await expect(O, oppSql("draft"), "org saves draft", (r) =>
+  r[0].slug.startsWith("emerging-artist-grant-"),
+);
 await expect("anon", `select id from org_opportunities`, "anon can't see draft", (r) => r.length === 0);
-await expect(D, `insert into org_opportunities (org_id, type, title, summary, closes_at) values ('${org.id}', 'grant', 'Fake opportunity', 'Posted by a member.', current_date + 5)`, "member posts for org (expect DENY)", "deny");
+await expect(
+  D,
+  `insert into org_opportunities (org_id, type, title, summary, closes_at) values ('${org.id}', 'grant', 'Fake opportunity', 'Posted by a member.', current_date + 5)`,
+  "member posts for org (expect DENY)",
+  "deny",
+);
 await expect(ADM, `select admin_set_org_verification('${org.id}', true)`, "admin verifies org");
 await expect(D, `insert into org_follows (org_id) values ('${org.id}')`, "Dayo follows the org");
-await expect(O, `update org_opportunities set status='open' where id='${opp.id}' returning status, published_at is not null as pub`, "org publishes", (r) => r[0].pub);
-await expect(D, `select title, href from notifications where user_id='${D}' and type='opportunity'`, "follower told about new opportunity", (r) => r.length === 1 && r[0].href.startsWith("/opportunities/emerging-artist-grant-"));
+await expect(
+  O,
+  `update org_opportunities set status='open' where id='${opp.id}' returning status, published_at is not null as pub`,
+  "org publishes",
+  (r) => r[0].pub,
+);
+await expect(
+  D,
+  `select title, href from notifications where user_id='${D}' and type='opportunity'`,
+  "follower told about new opportunity",
+  (r) => r.length === 1 && r[0].href.startsWith("/opportunities/emerging-artist-grant-"),
+);
 await expect("anon", `select title, applicant_count from org_opportunities`, "anon sees it", (r) => r.length === 1);
-await expect(O, `update org_opportunities set status='unpublished' where id='${opp.id}'`, "org sets unpublished (expect DENY)", "deny");
-await expect(O, `update org_opportunities set applicant_count=99 where id='${opp.id}'`, "org fakes count (expect DENY)", "deny");
-await expect(O, `update organisations set name='Lagos Arts Trust Ltd' where id='${org.id}' returning verification`, "renaming a verified org needs re-check", (r) => r[0].verification === "pending");
+await expect(
+  O,
+  `update org_opportunities set status='unpublished' where id='${opp.id}'`,
+  "org sets unpublished (expect DENY)",
+  "deny",
+);
+await expect(
+  O,
+  `update org_opportunities set applicant_count=99 where id='${opp.id}'`,
+  "org fakes count (expect DENY)",
+  "deny",
+);
+await expect(
+  O,
+  `update organisations set name='Lagos Arts Trust Ltd' where id='${org.id}' returning verification`,
+  "renaming a verified org needs re-check",
+  (r) => r[0].verification === "pending",
+);
 await expect("anon", `select id from org_opportunities`, "existing opportunity stays up", (r) => r.length === 1);
 await expect(ADM, `select admin_set_org_verification('${org.id}', true)`, "admin re-verifies");
 
 T("0007 applications");
-await expect(D, `insert into storage.objects (bucket_id, name) values ('application-docs','${D}/cv.pdf')`, "Dayo uploads CV");
-await expect(D, `select apply_to_opportunity('${opp.id}', 'I have shown work at three Lagos galleries.', '[]', null, '[]')`, "apply without CV (expect DENY)", "deny");
-await expect(D, `select apply_to_opportunity('${opp.id}', 'I have shown work at three Lagos galleries.', '[]', null, '[{"label":"CV","path":"${C}/cv.pdf","name":"cv.pdf"}]')`, "attach someone else's file (expect DENY)", "deny");
-await expect(O, `select apply_to_opportunity('${opp.id}', 'An organisation applying to itself here.', '[]', null, '[]')`, "org applies (expect DENY)", "deny");
-const [{ apply_to_opportunity: app }] = await expect(D, `select apply_to_opportunity('${opp.id}', 'I have shown work at three Lagos galleries.', '[{"q":"Budget","a":"$500"}]', 'https://dayo.art', '[{"label":"cv","path":"${D}/cv.pdf","name":"cv.pdf","size":1200,"mime":"application/pdf"}]')`, "Dayo applies");
-await expect(D, `select apply_to_opportunity('${opp.id}', 'I have shown work at three Lagos galleries.', '[]', null, '[{"label":"CV","path":"${D}/cv.pdf"}]')`, "duplicate application (expect DENY)", "deny");
-await expect(O, `select a.status, d.file_name from opportunity_applications a join application_documents d on d.application_id=a.id`, "org sees application + doc", (r) => r.length === 1);
-await expect(O, `select name from storage.objects where bucket_id='application-docs'`, "org can open the CV", (r) => r.length === 1);
+await expect(
+  D,
+  `insert into storage.objects (bucket_id, name) values ('application-docs','${D}/cv.pdf')`,
+  "Dayo uploads CV",
+);
+await expect(
+  D,
+  `select apply_to_opportunity('${opp.id}', 'I have shown work at three Lagos galleries.', '[]', null, '[]')`,
+  "apply without CV (expect DENY)",
+  "deny",
+);
+await expect(
+  D,
+  `select apply_to_opportunity('${opp.id}', 'I have shown work at three Lagos galleries.', '[]', null, '[{"label":"CV","path":"${C}/cv.pdf","name":"cv.pdf"}]')`,
+  "attach someone else's file (expect DENY)",
+  "deny",
+);
+await expect(
+  O,
+  `select apply_to_opportunity('${opp.id}', 'An organisation applying to itself here.', '[]', null, '[]')`,
+  "org applies (expect DENY)",
+  "deny",
+);
+const [{ apply_to_opportunity: app }] = await expect(
+  D,
+  `select apply_to_opportunity('${opp.id}', 'I have shown work at three Lagos galleries.', '[{"q":"Budget","a":"$500"}]', 'https://dayo.art', '[{"label":"cv","path":"${D}/cv.pdf","name":"cv.pdf","size":1200,"mime":"application/pdf"}]')`,
+  "Dayo applies",
+);
+await expect(
+  D,
+  `select apply_to_opportunity('${opp.id}', 'I have shown work at three Lagos galleries.', '[]', null, '[{"label":"CV","path":"${D}/cv.pdf"}]')`,
+  "duplicate application (expect DENY)",
+  "deny",
+);
+await expect(
+  O,
+  `select a.status, d.file_name from opportunity_applications a join application_documents d on d.application_id=a.id`,
+  "org sees application + doc",
+  (r) => r.length === 1,
+);
+await expect(
+  O,
+  `select name from storage.objects where bucket_id='application-docs'`,
+  "org can open the CV",
+  (r) => r.length === 1,
+);
 await expect(E, `select * from opportunity_applications`, "other member sees none", (r) => r.length === 0);
-await expect(E, `select name from storage.objects where bucket_id='application-docs'`, "other member can't open CV", (r) => r.length === 0);
-await expect(D, `delete from storage.objects where name='${D}/cv.pdf' returning name`, "attached CV can't be deleted", (r) => r.length === 0);
-await expect(O, `select title from notifications where user_id='${O}'`, "org notified", (r) => r.some((n) => n.title.startsWith("New application")));
+await expect(
+  E,
+  `select name from storage.objects where bucket_id='application-docs'`,
+  "other member can't open CV",
+  (r) => r.length === 0,
+);
+await expect(
+  D,
+  `delete from storage.objects where name='${D}/cv.pdf' returning name`,
+  "attached CV can't be deleted",
+  (r) => r.length === 0,
+);
+await expect(O, `select title from notifications where user_id='${O}'`, "org notified", (r) =>
+  r.some((n) => n.title.startsWith("New application")),
+);
 await expect(O, `select decide_application('${app}', 'rejected')`, "decline without note (expect DENY)", "deny");
 await expect(E, `select decide_application('${app}', 'accepted', 'Sneaky')`, "member decides (expect DENY)", "deny");
 await expect(O, `select decide_application('${app}', 'under_review')`, "under review");
@@ -895,27 +1176,373 @@ await expect(O, `select decide_application('${app}', 'shortlisted')`, "shortlist
 await expect(O, `select decide_application('${app}', 'under_review')`, "back to review (expect DENY)", "deny");
 await expect(O, `select save_application_note('${app}', 'Strong portfolio')`, "org saves note");
 await expect(D, `select * from application_notes`, "applicant can't read notes", (r) => r.length === 0);
-await expect(O, `select decide_application('${app}', 'accepted', 'Congratulations! We will email next steps.')`, "accepted");
+await expect(
+  O,
+  `select decide_application('${app}', 'accepted', 'Congratulations! We will email next steps.')`,
+  "accepted",
+);
 await expect(D, `select withdraw_application('${app}')`, "withdraw after acceptance (expect DENY)", "deny");
 await expect(O, `select decide_application('${app}', 'completed')`, "completed");
-await expect(D, `select status from application_events where application_id='${app}' order by id`, "timeline", (r) => r.map((x) => x.status).join() === "submitted,under_review,shortlisted,accepted,completed");
-await expect(D, `select status, decision_note from opportunity_applications`, "Dayo sees decision note", (r) => r[0].decision_note.startsWith("Congratulations"));
-await expect(D, `select count(*)::int n from notifications where user_id='${D}' and type='application'`, "Dayo notified at each step", (r) => r[0].n === 4);
+await expect(
+  D,
+  `select status from application_events where application_id='${app}' order by id`,
+  "timeline",
+  (r) => r.map((x) => x.status).join() === "submitted,under_review,shortlisted,accepted,completed",
+);
+await expect(D, `select status, decision_note from opportunity_applications`, "Dayo sees decision note", (r) =>
+  r[0].decision_note.startsWith("Congratulations"),
+);
+await expect(
+  D,
+  `select count(*)::int n from notifications where user_id='${D}' and type='application'`,
+  "Dayo notified at each step",
+  (r) => r[0].n === 4,
+);
 await db.exec(`insert into storage.objects (bucket_id, name) values ('application-docs','${E}/cv.pdf')`);
-const [{ apply_to_opportunity: app2 }] = await expect(E, `select apply_to_opportunity('${opp.id}', 'Second applicant with a decent pitch.', '[]', null, '[{"label":"CV","path":"${E}/cv.pdf","name":"cv.pdf"}]')`, "Efe applies");
+const [{ apply_to_opportunity: app2 }] = await expect(
+  E,
+  `select apply_to_opportunity('${opp.id}', 'Second applicant with a decent pitch.', '[]', null, '[{"label":"CV","path":"${E}/cv.pdf","name":"cv.pdf"}]')`,
+  "Efe applies",
+);
 await expect(E, `select withdraw_application('${app2}')`, "Efe withdraws");
-await expect("anon", `select applicant_count from org_opportunities where id='${opp.id}'`, "count after withdrawal", (r) => r[0].applicant_count === 1);
-await expect(ADM, `select admin_set_opportunity_published('${opp.id}', false)`, "unpublish without reason (expect DENY)", "deny");
-await expect(ADM, `select admin_set_opportunity_published('${opp.id}', false, 'Misleading eligibility')`, "admin unpublishes");
+await expect(
+  "anon",
+  `select applicant_count from org_opportunities where id='${opp.id}'`,
+  "count after withdrawal",
+  (r) => r[0].applicant_count === 1,
+);
+await expect(
+  ADM,
+  `select admin_set_opportunity_published('${opp.id}', false)`,
+  "unpublish without reason (expect DENY)",
+  "deny",
+);
+await expect(
+  ADM,
+  `select admin_set_opportunity_published('${opp.id}', false, 'Misleading eligibility')`,
+  "admin unpublishes",
+);
 await expect("anon", `select id from org_opportunities`, "hidden from public", (r) => r.length === 0);
-await expect(O, `update org_opportunities set status='open' where id='${opp.id}'`, "org republishes (expect DENY)", "deny");
-await expect(D, `select id from opportunity_applications`, "applicant still sees own application", (r) => r.length === 1);
+await expect(
+  O,
+  `update org_opportunities set status='open' where id='${opp.id}'`,
+  "org republishes (expect DENY)",
+  "deny",
+);
+await expect(
+  D,
+  `select id from opportunity_applications`,
+  "applicant still sees own application",
+  (r) => r.length === 1,
+);
 await expect(ADM, `select admin_set_opportunity_published('${opp.id}', true)`, "admin restores");
 await expect("anon", `select status from org_opportunities`, "live again", (r) => r[0]?.status === "open");
 await expect(ADM, `select admin_set_user_status('${O}', 'suspended', 'Fraud investigation')`, "admin suspends org");
-await expect("anon", `select (select count(*) from org_opportunities)::int o, (select count(*) from organisations where id='${org.id}')::int g`, "suspended org hidden", (r) => r[0].o === 0 && r[0].g === 0);
-await expect(ADM, `select applications, live_opportunities from admin_list_organisations()`, "admin counts", (r) => r[0].applications === 2);
+await expect(
+  "anon",
+  `select (select count(*) from org_opportunities)::int o, (select count(*) from organisations where id='${org.id}')::int g`,
+  "suspended org hidden",
+  (r) => r[0].o === 0 && r[0].g === 0,
+);
+await expect(
+  ADM,
+  `select applications, live_opportunities from admin_list_organisations()`,
+  "admin counts",
+  (r) => r[0].applications === 2,
+);
 await expect(D, `select action from audit_logs`, "member reads audit (expect none)", (r) => r.length === 0);
 
-console.log(failures > before7 ? `\n✗ 0007: ${failures - before7} assertion(s) failed` : "\n✓ 0007: all assertions passed");
+console.log(
+  failures > before7 ? `\n✗ 0007: ${failures - before7} assertion(s) failed` : "\n✓ 0007: all assertions passed",
+);
+
+// ═════════════ 0008: Star Radar + Shareable Raises ═════════════
+const before8 = failures;
+const F = "88888888-8888-8888-8888-888888888888",
+  G = "99999999-9999-9999-9999-999999999999";
+await db.exec(`insert into auth.users (id,email,raw_user_meta_data) values ('${F}','f@x.com','{"name":"Funmi"}'),('${G}','g@x.com','{"name":"Gbenga"}');
+  update public.profiles set username='funmi' where id='${F}'; update public.profiles set username='gbenga' where id='${G}';`);
+const score = async (u) =>
+  (await db.query(`select coalesce((select score from public.star_totals where user_id='${u}'), 0)::int s`)).rows[0].s;
+const pts = async (u, act) =>
+  (
+    await db.query(
+      `select coalesce(sum(points), 0)::int s from public.star_events where user_id='${u}' and activity='${act}' and reversed_at is null`,
+    )
+  ).rows[0].s;
+const check = async (label, got, want) => {
+  const ok = got === want;
+  if (!ok) failures++;
+  console.log(ok ? "  ok  " : "  ✗ FAILED:", label, `→ ${got}${ok ? "" : ` (want ${want})`}`);
+};
+const long = (n) => `Working on a new mural series for the Lagos art walk, part ${n}.`;
+
+T("0008 star config + privacy");
+await expect("anon", `select count(*)::int n from star_rules`, "anon reads rules", (r) => r[0].n === 11);
+await expect(
+  "anon",
+  `select name, min_points from star_levels order by level`,
+  "anon reads levels",
+  (r) => r[0].name === "Spark",
+);
+await expect("anon", `select * from star_events`, "anon reads ledger (expect DENY)", "deny");
+await expect(
+  F,
+  `insert into star_events (user_id, activity, source_key, points) values ('${F}','post','x',100)`,
+  "member writes ledger (expect DENY)",
+  "deny",
+);
+await expect(F, `update star_rules set points = 100 returning activity`, "member edits rules (expect DENY)", "deny");
+await expect(F, `select star_award('${F}', 'post', 'fake')`, "member calls star_award (expect DENY)", "deny");
+await expect(
+  F,
+  `insert into star_totals (user_id, score) values ('${F}', 9999)`,
+  "member writes totals (expect DENY)",
+  "deny",
+);
+
+T("0008 posts: quality, daily cap, reversal");
+await expect(F, `insert into posts (body) values ('short one')`, "short post");
+await check("short post earns nothing", await pts(F, "post"), 0);
+const [fp1] = await expect(F, `insert into posts (body) values ('${long(1)}') returning id`, "meaningful post");
+await check("meaningful post = 3", await pts(F, "post"), 3);
+await expect(F, `insert into posts (body) values ('${long(1)}')`, "same text again");
+await check("repeated text earns nothing", await pts(F, "post"), 3);
+for (const n of [2, 3, 4, 5]) await expect(F, `insert into posts (body) values ('${long(n)}')`, `post ${n}`);
+await check("daily cap: 3 posts a day", await pts(F, "post"), 9);
+await expect(F, `delete from posts where id='${fp1.id}'`, "delete an awarded post");
+await check("deleting reverses its stars", await pts(F, "post"), 6);
+await expect(F, `insert into posts (body) values ('${long(6)}')`, "post after deletion");
+await check("cap counts live awards only", await pts(F, "post"), 9);
+
+T("0008 comments, engagement, follows");
+const [gp] = await expect(
+  G,
+  `insert into posts (body) values ('Gbenga sharing a studio update with everyone today!') returning id`,
+  "Gbenga posts",
+);
+const [fpost] = await expect(
+  F,
+  `select id from posts where author_id='${F}' order by created_at desc limit 1`,
+  "Funmi's latest post",
+);
+await expect(
+  F,
+  `insert into post_comments (post_id, body) values ('${fpost.id}', 'Commenting on my own post here')`,
+  "comment on own post",
+);
+await check("own-post comment earns nothing", await pts(F, "comment"), 0);
+await expect(F, `insert into post_comments (post_id, body) values ('${gp.id}', 'nice')`, "very short comment");
+await check("short comment earns nothing", await pts(F, "comment"), 0);
+await expect(
+  F,
+  `insert into post_comments (post_id, body) values ('${gp.id}', 'Love the colours in this one!')`,
+  "thoughtful comment",
+);
+await expect(
+  F,
+  `insert into post_comments (post_id, body) values ('${gp.id}', 'Love the colours in this one!')`,
+  "same comment again",
+);
+await check("comment = 2, repeats don't count", await pts(F, "comment"), 2);
+await expect(F, `insert into post_likes (post_id) values ('${gp.id}')`, "Funmi likes Gbenga's post");
+await check("author gets engagement", await pts(G, "engagement"), 1);
+await expect(F, `delete from post_likes where post_id='${gp.id}'`, "unlike");
+await check("unlike reverses", await pts(G, "engagement"), 0);
+await expect(F, `insert into post_likes (post_id) values ('${gp.id}')`, "like again");
+await check("re-like doesn't re-award", await pts(G, "engagement"), 0);
+await expect(G, `insert into post_likes (post_id) values ('${gp.id}')`, "Gbenga likes own post");
+await check("self-like earns nothing", await pts(G, "engagement"), 0);
+await expect(F, `insert into follows (followee_id) values ('${G}')`, "Funmi follows Gbenga");
+await check("follow = 1", await pts(F, "follow"), 1);
+await expect(F, `delete from follows where followee_id='${G}'`, "unfollow");
+await expect(F, `insert into follows (followee_id) values ('${G}')`, "follow again");
+await check("follow/unfollow can't farm", await pts(F, "follow"), 0);
+
+T("0008 profile + portfolio");
+await expect(
+  F,
+  `update profiles set avatar_url='https://x/a.jpg', headline='Muralist', bio='I paint big walls.', interests='{art}', details='{"skills":["Painting"]}' where id='${F}'`,
+  "complete profile",
+);
+await check("profile complete = 10", await pts(F, "profile_complete"), 10);
+await expect(F, `update profiles set bio='I paint really big walls.' where id='${F}'`, "edit profile again");
+await check("profile award only once", await pts(F, "profile_complete"), 10);
+await expect(
+  F,
+  `update profiles set details='{"skills":["Painting"],"portfolio":[{"id":"w1","title":"Ikoyi mural","cover":"https://x/c.jpg"},{"id":"w2","title":"Untitled"}]}' where id='${F}'`,
+  "add two portfolio items",
+);
+await check("only the complete item earns", await pts(F, "portfolio_item"), 5);
+await expect(
+  F,
+  `update profiles set details='{"skills":["Painting"],"portfolio":[{"id":"w2","title":"Untitled"}]}' where id='${F}'`,
+  "remove the item",
+);
+await check("removing work reverses", await pts(F, "portfolio_item"), 0);
+
+T("0008 active days + active time");
+await expect("anon", `select star_heartbeat()`, "anon heartbeat (expect DENY)", "deny");
+await expect(F, `select star_heartbeat() r`, "first beat of the day", (r) => r[0].r.credited === true);
+await check("active day = 1", await pts(F, "active_day"), 1);
+await expect(F, `select star_heartbeat() r`, "instant second beat ignored", (r) => r[0].r.credited === false);
+await db.exec(
+  `update public.star_presence set beats = 9, last_beat = now() - interval '2 minutes' where user_id='${F}'`,
+);
+await expect(F, `select star_heartbeat() r`, "10th active minute", (r) => r[0].r.beats === 10);
+await check("active time = 2", await pts(F, "active_time"), 2);
+await db.exec(`update public.star_presence set last_beat = now() - interval '2 minutes' where user_id='${F}'`);
+await expect(F, `select star_heartbeat()`, "11th minute");
+await check("active day/time once a day", (await pts(F, "active_day")) + (await pts(F, "active_time")), 3);
+
+T("0008 Raises");
+const [fr] = (
+  await db.query(
+    `insert into public.raises (creator_id, title, category_slug, goal_minor, deadline, status) values ('${F}', 'Scaffolding for the mural', 'art', 50000, current_date + 20, 'pending') returning id`,
+  )
+).rows;
+await expect(ADM, `select review_raise('${fr.id}', true)`, "admin approves Funmi's Raise");
+await check("approved Raise = 25", await pts(F, "raise_published"), 25);
+await expect(
+  F,
+  `select href from notifications where user_id='${F}' and title='Your Raise is live'`,
+  "approval links to share panel",
+  (r) => r[0]?.href === `/my-raises/${fr.id}?live=1`,
+);
+await expect(
+  F,
+  `insert into raise_updates (raise_id, title, body) values ('${fr.id}', 'Week one', 'Primer is on the wall already.')`,
+  "Raise update",
+);
+await expect(
+  F,
+  `insert into raise_updates (raise_id, title, body) values ('${fr.id}', 'Week one again', 'Second update on the same day.')`,
+  "second update same day",
+);
+await check("updates: 1 a day", await pts(F, "raise_update"), 5);
+await db.exec(`update public.raises set status='cancelled' where id='${fr.id}'`);
+await check("cancelled Raise reverses", await pts(F, "raise_published"), 0);
+
+T("0008 totals, levels, admin");
+const fScore = await score(F);
+await check("total = sum of live events", fScore, 9 + 2 + 10 + 3 + 5);
+await expect(
+  "anon",
+  `select score, breakdown from star_totals where user_id='${F}'`,
+  "anyone sees score + axes",
+  (r) => r[0].score === fScore && r[0].breakdown.posting === 9,
+);
+await expect(
+  F,
+  `select title from notifications where user_id='${F}' and title like 'You reached Level%' order by created_at`,
+  "level-up notified",
+  (r) => r.some((n) => n.title === "You reached Level 2 · Glow"),
+);
+await expect(G, `select * from star_events where user_id='${F}'`, "others can't see activity", (r) => r.length === 0);
+await expect(
+  F,
+  `select activity, reversed_reason from star_events where reversed_at is not null`,
+  "member sees own reversals",
+  (r) => r.some((e) => e.reversed_reason === "Post deleted"),
+);
+await expect(
+  F,
+  `select admin_update_star_rule('post', 50, 3, null, null, true)`,
+  "member edits rule via RPC (expect DENY)",
+  "deny",
+);
+await expect(
+  ADM,
+  `select admin_update_star_rule('post', 101, 3, null, null, true)`,
+  "admin sets 101 points (expect DENY)",
+  "deny",
+);
+await expect(
+  ADM,
+  `select (admin_update_star_rule('comment', 2, 0, null, null, true)).daily_cap`,
+  "admin sets comment daily cap to 0",
+);
+await expect(
+  F,
+  `insert into post_comments (post_id, body) values ('${gp.id}', 'Another thoughtful comment here')`,
+  "comment with cap 0",
+);
+await check("admin cap applies without a release", await pts(F, "comment"), 2);
+await expect(ADM, `select admin_update_star_level(3, 'Shine', 10)`, "level below previous (expect DENY)", "deny");
+await expect(ADM, `select admin_update_star_level(3, 'Shine', 50)`, "admin moves level 3 threshold");
+await expect(ADM, `select admin_update_star_category('posting', 120)`, "admin changes axis");
+const [ev] = await expect(
+  ADM,
+  `select id from star_events where user_id='${F}' and activity='profile_complete'`,
+  "admin reads Funmi's ledger",
+);
+await expect(ADM, `select admin_reverse_star_event(${ev.id}, 'x')`, "reverse without reason (expect DENY)", "deny");
+await expect(ADM, `select admin_reverse_star_event(${ev.id}, 'Copied profile text')`, "admin reverses an award");
+await check("admin reversal lowers score", await score(F), fScore - 10);
+await expect(ADM, `select username, points from admin_star_top(7)`, "admin monitoring", (r) =>
+  r.some((x) => x.username === "funmi" && x.points > 0),
+);
+await expect(F, `select * from admin_star_top(7)`, "member monitoring (expect DENY)", "deny");
+await expect(
+  ADM,
+  `select action from audit_logs where action like 'stars.%' order by id`,
+  "admin changes audited",
+  (r) => r.length === 4,
+);
+await expect(
+  O,
+  `select count(*)::int n from star_events where user_id='${O}'`,
+  "organisations earn nothing",
+  (r) => r[0].n === 0,
+);
+// Backfill is idempotent and rebuilds a wiped ledger from past actions.
+const gBefore = await score(G);
+await db.exec(
+  `delete from public.star_events where user_id='${G}'; delete from public.star_totals where user_id='${G}';`,
+);
+await db.exec(fs.readFileSync(M + "0008_stars_sharing.sql", "utf8"));
+// Rebuilt from what exists now: Funmi's re-like still exists, so it counts once (its reversal history was wiped).
+await check("backfill rebuilds from past actions", await score(G), gBefore + 1);
+await check("re-run doesn't double Funmi", await score(F), fScore - 10);
+
+T("0008 Raise visits");
+const [live] = (
+  await db.query(
+    `insert into public.raises (creator_id, title, category_slug, goal_minor, deadline, status, published_at) values ('${F}', 'Paint for the wall', 'art', 30000, current_date + 20, 'active', now()) returning id`,
+  )
+).rows;
+await expect(
+  "anon",
+  `select record_raise_visit('${live.id}', 'whatsapp', 'visitor-aaaa-1')`,
+  "anon visit from WhatsApp",
+);
+await expect("anon", `select record_raise_visit('${live.id}', 'x', 'visitor-aaaa-1')`, "same visitor again");
+await expect("anon", `select record_raise_visit('${live.id}', 'myspace', 'visitor-bbbb-2')`, "unknown source");
+await expect(G, `select record_raise_visit('${live.id}', 'direct', 'visitor-cccc-3')`, "signed-in visitor");
+await expect(F, `select record_raise_visit('${live.id}', 'direct', 'visitor-dddd-4')`, "creator's own visit");
+await expect("anon", `select record_raise_visit('${live.id}', 'direct', 'short')`, "bad visitor id");
+await expect("anon", `select record_raise_visit('${fr.id}', 'direct', 'visitor-eeee-5')`, "visit to a cancelled Raise");
+await expect(F, `select raise_visit_stats('${live.id}') s`, "creator sees aggregates", (r) => {
+  const s = r[0].s;
+  const by = Object.fromEntries(s.by_source.map((x) => [x.source, x.visits]));
+  return (
+    s.total === 3 && s.today === 3 && by.whatsapp === 1 && by.other === 1 && by.direct === 1 && s.daily.length === 14
+  );
+});
+await expect(G, `select raise_visit_stats('${live.id}')`, "someone else's stats (expect DENY)", "deny");
+await expect(ADM, `select raise_visit_stats('${live.id}')`, "admin sees stats");
+await expect("anon", `select * from raise_visits`, "raw visits are private (expect DENY)", "deny");
+await expect(F, `select * from raise_visits`, "creator can't read raw rows (expect DENY)", "deny");
+await expect(
+  "anon",
+  `select count(*)::int n from (select visitor from public.raise_visits) v`,
+  "no raw access via subquery (expect DENY)",
+  "deny",
+);
+const stored = (await db.query(`select visitor from public.raise_visits limit 1`)).rows[0].visitor;
+await check("visitor ids stored hashed", /^[0-9a-f]{32}$/.test(stored), true);
+
+console.log(
+  failures > before8 ? `\n✗ 0008: ${failures - before8} assertion(s) failed` : "\n✓ 0008: all assertions passed",
+);
 if (failures) process.exit(1);

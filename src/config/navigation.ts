@@ -65,6 +65,7 @@ export const adminNav = [
   { label: "Reports", href: "/admin/reports", icon: "Flag", group: "Safety" },
   { label: "Disputes", href: "/admin/disputes", icon: "Scale", group: "Safety" },
   { label: "Support", href: "/admin/support", icon: "LifeBuoy", group: "Safety" },
+  { label: "Star Radar", href: "/admin/stars", icon: "Sparkles", group: "Platform" },
   { label: "Categories", href: "/admin/categories", icon: "Shapes", group: "Platform" },
   { label: "Analytics", href: "/admin/analytics", icon: "ChartColumn", group: "Platform" },
   { label: "Audit log", href: "/admin/audit-log", icon: "ScrollText", group: "Platform" },

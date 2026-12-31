@@ -191,7 +191,7 @@ export function ContributePanelActions({
           <SaveButton raiseId={raiseId} variant="plain" className="size-12 rounded-xl" />
         </div>
         <p className="mt-3 text-xs text-muted-foreground">
-          Save this Raise to get its updates — we&apos;ll let you know when you can contribute.
+          Save this Raise to get its updates — we&apos;ll let you know when you can contribute. Sharing it helps too.
         </p>
       </div>
     );

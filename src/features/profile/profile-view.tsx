@@ -32,6 +32,7 @@ import { fetchProfilesByIds } from "@/lib/backend/social";
 import { useAuthorPosts } from "@/features/social/use-posts";
 import { useSaved } from "@/stores/saved-store";
 import { Icon } from "@/components/shared/icon";
+import { StarChip, StarRadarCard } from "@/features/stars/star-radar";
 
 const noopSubscribe = () => () => {};
 /** Behance-style public profile (PD §2): identity, portfolio, posts, Raises and recognition. */
@@ -111,7 +112,10 @@ export function ProfileView({ creator, isOwner = false }: { creator: Creator; is
             <h1 className="flex items-center gap-1.5 text-2xl font-semibold tracking-tight sm:text-3xl">
               {creator.name} {creator.verified && <VerifiedBadge className="[&_svg]:size-5" />}
             </h1>
-            <p className="text-sm text-muted-foreground">@{creator.username}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm text-muted-foreground">@{creator.username}</p>
+              {live && <StarChip userId={creator.id} />}
+            </div>
             <p className="mt-2 text-[15px] font-medium">{creator.headline}</p>
             {creator.bio && (
               <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-muted-foreground">{creator.bio}</p>
@@ -344,6 +348,7 @@ export function ProfileView({ creator, isOwner = false }: { creator: Creator; is
         </Tabs>
 
         <aside className="space-y-4">
+          {live && <StarRadarCard userId={creator.id} name={creator.name} isOwner={isOwner} />}
           {showFunding && funded.length > 0 && (
             <section className="rounded-3xl bg-lavender-soft p-5">
               <h2 className="font-sans text-sm font-semibold tracking-normal">Funding summary</h2>

@@ -11,7 +11,7 @@ export default async function Image({ params }: { params: Promise<{ username: st
   const username = decodeURIComponent((await params).username);
   const c = BACKEND ? await getPublicProfileServer(username).catch(() => null) : getCreatorByUsername(username);
   if (!c) return ogImage({ eyebrow: "Profile", title: "Creators on Commonplace" });
-  const [avatar, cover] = await Promise.all([embedImage(c.avatar), embedImage(c.cover)]);
+  const [avatar, cover] = await Promise.all([embedImage(c.avatar, 256), embedImage(c.cover)]);
   return ogImage({
     eyebrow: c.verified ? "Verified creator" : "Creator",
     title: c.name,

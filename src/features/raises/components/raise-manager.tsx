@@ -59,6 +59,8 @@ import {
   withdrawRaise,
   type LiveRaise,
 } from "@/lib/backend/raises";
+import { ShareRaiseButton } from "./share-raise";
+import { RaiseLiveCelebration, RaiseShareStats } from "./raise-share-stats";
 
 const updateSchema = z.object({
   title: z.string().trim().min(4, "Add a title"),
@@ -96,6 +98,16 @@ export function RaiseManager({ raise }: { raise: RaiseWithCreator }) {
   const payout = usePayout(raise);
   const needsProof = ["awaiting_proof", "overdue", "flagged"].includes(payout.stage);
   const estFees = calculateFees(raise.raised / Math.max(1, raise.contributors), false).processing * raise.contributors;
+  const shareable = { slug: raise.slug, title: raise.title, creatorName: raise.creator.name, excerpt: raise.excerpt };
+  // Arriving from the "Your Raise is live" notification (?live=1) opens the share moment.
+  const [celebrate, setCelebrate] = useState(() => params.get("live") === "1");
+  const showCelebration = celebrate && raise.status === "active";
+  const dismissCelebration = () => {
+    setCelebrate(false);
+    const u = new URL(window.location.href);
+    u.searchParams.delete("live");
+    window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
+  };
 
   const {
     register,
@@ -149,6 +161,7 @@ export function RaiseManager({ raise }: { raise: RaiseWithCreator }) {
                 <Eye /> {raise.status === "pending" ? "Preview" : "View"}
               </Link>
             </Button>
+            {isLive && <ShareRaiseButton raise={shareable} variant="full" />}
           </>
         }
       />
@@ -165,6 +178,7 @@ export function RaiseManager({ raise }: { raise: RaiseWithCreator }) {
           <span className="text-xs text-muted-foreground">Live and shareable · contributions opening soon</span>
         )}
       </div>
+      {showCelebration && <RaiseLiveCelebration raise={shareable} onDismiss={dismissCelebration} />}
       {raise.status === "rejected" && rejectReason && (
         <div className="flex gap-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-sm" role="status">
           <Info className="size-5 shrink-0 text-destructive" />
@@ -193,9 +207,14 @@ export function RaiseManager({ raise }: { raise: RaiseWithCreator }) {
               <span className="text-xs text-muted-foreground">{daysLeft(raise.deadline) ?? 0}d left</span>
             </MetricCard>
           </div>
+          {BACKEND && isLive && <RaiseShareStats raiseId={raise.id} raise={shareable} />}
           {series.length === 0 ? (
             <Card className="p-10 text-center text-sm text-muted-foreground">
-              Analytics appear once your Raise is live and receives contributions.
+              {BACKEND && isLive
+                ? "Contribution analytics appear here once contributions open."
+                : BACKEND && raise.status === "pending"
+                  ? "Once your Raise is approved you'll get a shareable link, and link visits will show here."
+                  : "Analytics appear once your Raise is live and receives contributions."}
             </Card>
           ) : (
             <div className="grid gap-4 lg:grid-cols-5">

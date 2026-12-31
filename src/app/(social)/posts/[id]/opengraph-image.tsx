@@ -22,6 +22,6 @@ async function load(id: string) {
 export default async function Image({ params }: { params: Promise<{ id: string }> }) {
   const p = await load((await params).id);
   if (!p) return ogImage({ eyebrow: "Post", title: "What people are building on Commonplace" });
-  const [image, avatar] = await Promise.all([embedImage(p.image), embedImage(p.avatar)]);
+  const [image, avatar] = await Promise.all([embedImage(p.image), embedImage(p.avatar, 256)]);
   return ogImage({ eyebrow: "Post", title: p.body, image, avatar, byline: p.name ?? undefined });
 }

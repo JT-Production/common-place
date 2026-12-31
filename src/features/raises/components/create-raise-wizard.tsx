@@ -321,7 +321,7 @@ export function CreateRaiseWizard() {
         <div className="mx-auto mt-6 flex max-w-sm items-center gap-3 rounded-2xl bg-orange-soft p-4 text-left text-sm text-warning">
           <Clock className="size-5 shrink-0" />
           {BACKEND
-            ? "You'll get a notification when it's approved, or if anything needs changing. Contributions open soon after launch."
+            ? "You'll get a notification when it's approved, or if anything needs changing. Once it's live you'll get a public link to share on WhatsApp, X, Instagram and email."
             : "Review time and requirements are still being decided. This submission is simulated."}
         </div>
         <div className="mt-8 flex flex-col justify-center gap-2 sm:flex-row">

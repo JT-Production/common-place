@@ -26,6 +26,8 @@ What's real today, what's still simulated, and the order to connect the rest. Ea
 | Identity verification (government ID, reviewed by hand)                              | 🟡     | `0007`: ID upload + admin queue; needs running ([guide](docs/orgs-verification-setup.md))               |
 | Contact form → admin Support, suspended creators' Raises hidden, 2FA removed         | 🟡     | `0007`                                                                                                  |
 | Link previews (Open Graph images), sitemap.xml, robots.txt                           | ✅     | Set `NEXT_PUBLIC_SITE_URL` in production                                                                |
+| Star Radar (participation stars, levels, radar on profiles, admin-tunable rules)     | 🟡     | `0008`: code done; run the migration ([guide](docs/stars-sharing-setup.md))                             |
+| Shareable Raises (share panel, channel links, preview cards, visit stats by source)  | 🟡     | `0008`; set `NEXT_PUBLIC_SITE_URL` ([guide](docs/stars-sharing-setup.md))                               |
 | Contributions & payments, refunds, disputes                                          | ⬜     | "Contributions opening soon" until Phase 4                                                              |
 | Payouts & proof of purchase                                                          | ⬜     | Demo only (Phase 5)                                                                                     |
 | Organisation logins, verification, opportunities & applications                      | 🟡     | `0007`: code done; run the migration ([guide](docs/orgs-verification-setup.md))                         |
@@ -141,6 +143,17 @@ _Later (switched off):_ the original vendor model — Commonplace assigns a part
 2. ✅ Light verification: website, official email and a description, checked by hand in `/admin/institutions`. No certificate upload.
 3. ✅ Verified organisations publish grants, opportunities and sponsorships straight away (`org_opportunities`); admins can unpublish. Followers are notified.
 4. ✅ Applications: apply form with documents in private Storage, status pipeline, private reviewer notes, in-app notifications. _Emails to applicants: with Resend._
+
+---
+
+## Feature: Star Radar & Shareable Raises ✅ code done — run `0008_stars_sharing.sql`
+
+1. ✅ Star ledger in the database (`star_events`): awards come only from triggers after a saved action, with daily, weekly and lifetime caps and dedupe. Stars are reversed when content is removed or undone. No stars for opening the app or idle time.
+2. ✅ Admin → Star Radar: points, caps, on/off, levels and radar scale without a code change. Admins can reverse single awards, and every change is audited.
+3. ✅ Star Radar card on every profile (empty state, level progress, text equivalent). Activity history is private to the member.
+4. ✅ Share Raise: copy link, native share, WhatsApp, X, Facebook, LinkedIn, Telegram and email. Shown on the "Your Raise is live" screen, the Raise page and My Raises.
+5. ✅ Private visit counts per day and source (no visitor identities). _Conversion to contributions: after Phase 4._
+6. ⬜ Out of scope by design: leaderboards for stars, seasons, redemption, paid boosts, referral rewards.
 
 ---
 

@@ -11,7 +11,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
   const { slug } = await params;
   const org = BACKEND ? await getPublicOrgServer(slug) : getInstitutionBySlug(slug);
   if (!org) return ogImage({ eyebrow: "Organisations", title: "Organisations backing creators" });
-  const [image, avatar] = await Promise.all([embedImage(org.cover), embedImage(org.logo)]);
+  const [image, avatar] = await Promise.all([embedImage(org.cover), embedImage(org.logo, 256)]);
   return ogImage({
     eyebrow:
       org.verification === "verified" ? `Verified ${orgKindLabels[org.kind].toLowerCase()}` : orgKindLabels[org.kind],

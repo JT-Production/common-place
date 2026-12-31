@@ -63,6 +63,7 @@ import { useSession } from "@/stores/session-store";
 import { formatDate, formatMoney, formatNumber, relative } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import { NewTabLink } from "@/components/shared/new-tab-link";
+import { AdminUserStars } from "./admin-stars-live";
 
 const sb = () => getSupabase()!;
 
@@ -587,6 +588,7 @@ export function LiveUserDetail({ id }: { id: string }) {
           )}
         </Card>
       </div>
+      <AdminUserStars userId={u.id} />
     </div>
   );
 }

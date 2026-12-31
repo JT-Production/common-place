@@ -2,8 +2,9 @@ import { ImageResponse } from "next/og";
 
 /**
  * Shared Open Graph card (1200×630) for link previews on WhatsApp, X, LinkedIn, iMessage…
- * Satori only renders PNG/JPEG/GIF, so remote images are fetched first and dropped if they're another format
- * (WebP/AVIF), too big or slow — the card still renders, just without the picture.
+ * Satori only renders PNG/JPEG/GIF, so remote images are fetched first and anything else (WebP/AVIF — which is
+ * what our uploads are) or anything large is converted to a 1200px JPEG with sharp. If that fails or times out,
+ * the card still renders, just without the picture.
  */
 export const OG_SIZE = { width: 1200, height: 630 };
 export const OG_TYPE = "image/png";
@@ -13,16 +14,27 @@ const BG = "#f7f7f5";
 const FG = "#171717";
 const MUTED = "#6b6b6b";
 
-export async function embedImage(url?: string | null): Promise<string | null> {
+const SATORI_TYPES = ["image/png", "image/jpeg", "image/jpg", "image/gif"];
+
+export async function embedImage(url?: string | null, maxWidth = 1200): Promise<string | null> {
   if (!url || !/^https:\/\//.test(url)) return null;
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(3500), headers: { Accept: "image/png,image/jpeg" } });
+    const res = await fetch(url, { signal: AbortSignal.timeout(3500) });
     if (!res.ok) return null;
-    const type = (res.headers.get("content-type") ?? "").split(";")[0]!.trim();
-    if (!["image/png", "image/jpeg", "image/jpg", "image/gif"].includes(type)) return null;
-    const buf = await res.arrayBuffer();
-    if (buf.byteLength > 4 * 1024 * 1024) return null;
-    return `data:${type};base64,${Buffer.from(buf).toString("base64")}`;
+    const type = (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+    if (!type.startsWith("image/") || type === "image/svg+xml") return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.byteLength > 12 * 1024 * 1024) return null;
+    if (SATORI_TYPES.includes(type) && buf.byteLength <= 1024 * 1024) {
+      return `data:${type};base64,${buf.toString("base64")}`;
+    }
+    const sharp = (await import("sharp")).default;
+    const jpeg = await sharp(buf, { animated: false })
+      .rotate()
+      .resize({ width: maxWidth, withoutEnlargement: true })
+      .jpeg({ quality: 80, mozjpeg: true })
+      .toBuffer();
+    return `data:image/jpeg;base64,${jpeg.toString("base64")}`;
   } catch {
     return null;
   }
@@ -80,7 +92,7 @@ export function ogImage(card: OgCard) {
         </div>
         {card.subtitle && (
           <div style={{ display: "flex", marginTop: 20, fontSize: 30, lineHeight: 1.3, color: MUTED }}>
-            {clip(card.subtitle, hasImage ? 120 : 180)}
+            {clip(card.subtitle, hasImage ? (card.progress !== undefined || card.title.length > 40 ? 70 : 110) : 180)}
           </div>
         )}
         <div style={{ display: "flex", flex: 1 }} />

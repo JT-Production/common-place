@@ -25,6 +25,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { User } from "@/types";
 import { BACKEND } from "@/config/backend";
 import { useAdminRaiseQueue } from "@/features/raises/use-raises";
+import { StarHeartbeat } from "@/features/stars/use-stars";
 
 /**
  * One shell for the whole signed-in product (and public social pages).
@@ -209,6 +210,7 @@ export function AppShell({ children, variant = "app" }: { children: React.ReactN
         </main>
       </div>
       {variant !== "admin" && <MobileNav />}
+      {variant !== "admin" && <StarHeartbeat />}
     </div>
   );
 }
